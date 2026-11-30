@@ -3,6 +3,19 @@
 The single record of what was run, where and when. Static reading of source is
 marked as such; it isn't a test.
 
+## Not yet run end to end (2026-12-01, plugin 0.5.0)
+
+The reordered flow (sample API registered before `passport login`; the user's
+own before and after curl; `call plan/check/verify`) and the optional
+secure-and-rotate path (`handson apply`, `verify`, `rotate`, `finish`) have
+not run against Passport Cloud yet. Checked so far, on macOS: the script's
+syntax and the CI smoke test; `vault kv put … value=-` reading the value from
+stdin and keeping the old version (Vault 2.1.2, dev mode); the demo API's
+answers to the sample key and to an unswapped pointer; Apple's
+`/usr/bin/curl` (LibreSSL) honouring `SSL_CERT_FILE`, which fails TLS with
+`block type is not 01` when the bundle holds several Passport Proxy CAs
+named `passport-proxy`. `passport daemon shellenv` needs CLI 0.9.6.
+
 ## Run
 
 2026-11-24 · macOS (Darwin 25.5, arm64) · `/bin/bash` 3.2.57 · Docker 29.6.2 ·

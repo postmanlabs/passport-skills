@@ -1,7 +1,7 @@
 # Stages
 
-Ten steps in order; the script tracks the last two as one stage,
-`handson`. Every stage message starts with the progress line from
+Eight stages in order, then **What next**: optional extras the user picks
+from a menu. Every stage message starts with the progress line from
 `passport-onboard status --line`. Values in `<angle brackets>` come from
 `references/urls.env` or from the script's JSON output. The script is always
 `"$SKILL_DIR/scripts/passport-onboard"`; the user never runs it.
@@ -25,11 +25,10 @@ Menu, header "Setup type":
 - **"A team (coming soon)"**: "Hosted in the cloud and shared by the whole team."
 
 A team: say it's coming soon and offer the same menu again with "Stop for now".
-Just me: `passport-onboard mark setup-type`, then say: **"By the end you'll
-have a Proxy and a Secret Vault (HashiCorp) running in Docker on this machine, the
-Passport CLI signed in, secret resolution verified with a sample API, and
-you'll have done one full cycle yourself: stored a secret, registered an API, and called it with only a
-pointer."**
+Just me: `passport-onboard mark setup-type`, then say: **"By the end, the
+call you just ran works with a pointer in place of the key. A Proxy and a
+Secret Vault (HashiCorp) run in Docker on this machine, and the Passport CLI
+is signed in."**
 
 ## 3. Check prerequisites — agent, the user approves installs
 
@@ -103,8 +102,8 @@ Run `passport-onboard vault up`. Report the container, the Secret Vault (HashiCo
    it passes, say:
    **"Your key works. One thing to know: keeping an API key in a file like this
    isn't safe — any program running as you, including me, can read it. That's
-   the exact problem Passport solves. At the end, when you protect your first
-   API, you'll move a new key into the Secret Vault (HashiCorp) and revoke this one."**
+   the exact problem Passport solves. Once setup is done, I can move it into
+   the Secret Vault (HashiCorp) for you."**
 4. The Proxy Configuration. Say: **"In the Passport app, open Proxy
    Configuration (`<PASSPORT_APP_URL>/access-proxies`) and create one; pick
    any name. The app shows two lines, `PASSPORT_PROXY_ID=…` and
@@ -146,16 +145,7 @@ Run `passport-onboard vault up`. Report the container, the Secret Vault (HashiCo
    **Both are written in `~/.passport/onboarding/proxy.env`, under *Proxy
    console*, which also says how to change the password."**
 
-## 7. Authenticate the CLI — agent, the user approves in the browser
-
-Say first: **"Next I'll run `passport login`. It opens your browser to sign
-in, finds your Proxy, and gets the client certificate your requests use. It
-may also start the Passport daemon and set `HTTPS_PROXY`, so other tools on
-this machine can route through the Proxy."**
-
-Run `passport login`, wait for it to finish, then `passport-onboard cli check`.
-
-## 8. Verify secret resolution with a sample API — agent, plan shown first
+## 7. Register the sample API — agent, plan shown first
 
 1. `passport-onboard demo plan`. Before creating anything, show the five
    objects as a table: object, name or value, and *What it is*, from these
@@ -165,7 +155,7 @@ Run `passport login`, wait for it to finish, then `passport-onboard cli check`.
    |---|---|
    | Namespace | **"Groups the sample API and the rules for who may call it."** |
    | Resource Group | **"The sample API, `Passport demo API`. It shows its Endpoints in the app."** |
-   | Secret Reference | **"Where the sample key lives in the Secret Vault (HashiCorp): `secret/demo-api-key`. Never the key itself."** |
+   | Secret Reference | **"Where the sample key lives in the Secret Vault (HashiCorp): `secret/demo-api-key`. Never the key itself. It's the key from the call you ran at the start."** |
    | Endpoint | **"The call Passport protects: `GET <host>/`, with the key sent in `x-demo-api-key`."** |
    | Access Request | **"Asks for 7 days of access to that Endpoint, enough for this check. As the admin, yours is approved automatically."** |
    | Access Grant | **"Your permission to call the Endpoint for 7 days. Your pointer comes with it."** |
@@ -173,109 +163,149 @@ Run `passport login`, wait for it to finish, then `passport-onboard cli check`.
    The plan has no Access Grant; it appears after the request is approved.
 2. Menu, header "Sample API": **"Create these"** / **"Stop for now"**.
 3. `passport-onboard demo apply`. Show one row per object: type, ID, whether
-   it was created or already there, and its *What it is* line from step 1. If the Access Request isn't
-   approved, show the hint and wait; never approve it yourself.
-4. `passport-onboard demo verify`. Show the proof: HTTP status, the key the
-   demo API received (`data.keyReceived`, masked) and its length (19). Then
-   say: **"Your request carried only `{{vault:<data.pointer>}}`, a pointer
-   issued to you with your Access Grant. The Proxy checked that grant, fetched
-   the real key from the Secret Vault (HashiCorp) and sent it on. The sample
-   API answered 200 because it received the real key."**
-5. Show that call in the Proxy console. Open `<data.console.url>` for them
-   (`open` on macOS, `xdg-open` on Linux), then say: **"Now see the same call
-   from the Proxy's side. Sign in to the console (`admin` / `passport-local`)
-   and open *Activity*. The top row is `GET <PASSPORT_DEMO_API_HOST>/`. Click
-   it:**
+   it was created or already there, and its *What it is* line from step 1. If
+   the Access Request isn't approved, show the hint and wait; never approve it
+   yourself. The app's setup page (`<PASSPORT_APP_URL>/setup`) now shows
+   *Set up with your agent* as done.
 
-   - ***Resolved refs* is `<data.pointer>`, the pointer your request carried.
-     The Proxy swapped it for the key; the key itself is nowhere in the log.**
-   - ***Outcome* and *Origin status* show 200: the Proxy allowed the call, and
-     the sample API accepted the key.**
-   - ***User* is you, from your client certificate.**
-   - ***Request ID* `<data.console.event.requestId>` is this request's entry in
-     the audit log."**
+## 8. Sign in and call it with a pointer — the user, in their own tab
 
-   If `data.console.event` is null, the Proxy hasn't written the entry yet:
-   leave out the *Request ID* line and tell them to reload the page in a few
-   seconds.
-6. Point to the app's walkthrough. It's optional, so don't open it for them
-   and don't wait for it. Say: **"Want to see what this step created? Open
-   `<PASSPORT_APP_URL>/setup` and click *Show me what was created*. Skip its
-   *Run the demo call yourself* box; its command is outdated."** Then menu,
-   header "Next": **"Continue"** / **"Stop for now"**.
+1. Say: **"In the terminal tab you opened at the start, run `passport login`.
+   It opens your browser; sign in there. If no browser opens, open the link it
+   prints."** It gets the client certificate your calls use, and starts the
+   Passport daemon. Wait until they say they're signed in.
+2. `passport-onboard cli check`. `signedIn: false`: ask them to finish
+   `passport login`, then check again. `daemonRunning: false` (Linux): tell
+   them to run `passport daemon start` in that tab.
+3. `passport-onboard call plan`. Say: **"Now let that tab use Passport. Run
+   this in it:**
 
-## 9. Protect your first API — the user builds it, the agent checks
+   ```bash
+   eval "$(passport daemon shellenv)"
+   ```
 
-Say: **"Now you do one full cycle yourself: store a key in the Secret Vault (HashiCorp),
-register an API, and call it with only a pointer. The API is Passport's own
-public API, so afterwards I can manage Passport for you without ever holding a
-key."** Run `passport-onboard handson plan` for the values below.
+   Right below it, on macOS (`data.os` is `Darwin`): **"After we're done here,
+   quit your terminal app fully (⌘Q) and open it again, once. From then on,
+   every new terminal works with Passport on its own. Only terminals that were
+   already open need this."** On Linux: **"Add the same line to the end of your
+   `~/.bashrc` or `~/.zshrc`, so new terminals get it too."**
 
-1. **Store a new key.** Open `<data.vault.createUrl>` for them (`open` on
-   macOS, `xdg-open` on Linux), then say: **"Remember the setup key in
-   `api-key.env`? Any program running as you, me included, can read it.
-   That's the problem Passport solves, so this time do it the right way:
-   create a second API key in the app (`<PASSPORT_APP_URL>/me/api-keys`) and
-   store it in the Secret Vault (HashiCorp), where only the Proxy reads it.
-   I've opened its UI on the page that creates the secret
-   (`<data.vault.createUrl>`):**
+   If the line prints that the daemon isn't running, they run
+   `passport daemon start`, then the line again.
+4. Say: **"At the start you ran this, with the key in the command:**
 
-   1. **Sign in with method *Token*. The token is the `VAULT_TOKEN` value in
-      `~/.passport/onboarding/proxy.env`, the same one the Proxy uses.**
-   2. **The form opens with *Path for this secret* set to `passport/api-key`.
-      Leave it as it is.**
-   3. **Under *Secret data*, type `value` in the *key* box: the word
-      `value`, exactly. Paste your new API key in the box next to it.**
-   4. **Click *Save*. Don't click *Add*: it only adds another empty row.**
+   ```bash
+   <data.before>
+   ```
 
-   **If a refresh signs you out before you save, open the same link and sign
-   in again."**
+   **Now run the same call with a pointer in place of the key:**
 
-   An empty `data.vault.createUrl` means the Secret Vault (HashiCorp) isn't
-   running: `passport-onboard vault up`, then `handson plan` again.
-2. **Create these in the app, in this order.** Name only the objects and
-   values; the app's screens are changing.
-   1. Namespace `passport-api`. It holds everything below.
-   2. Resource Group `Passport public API`, for the API being protected.
-   3. Secret Reference `passport-api-key`: vault type HashiCorp, path
-      `passport/api-key`, the path from step 1 without `secret/`. It must
-      exist before an Endpoint can send it.
-   4. Endpoint: method `*`, host `<API host>`, path `/public/v1/*`, in that
-      Resource Group, with a slot that sends the Secret Reference
-      `passport-api-key`. Any slot name works. (The request carries the
-      header: `Authorization: Bearer {{vault:<your pointer>}}`.)
-   5. Access Request on that Resource Group for 90 days, the longest there is,
-      because this grant is what keeps my access to the Passport API working.
-      As the admin, yours is approved automatically.
-3. When they say done: `passport-onboard handson verify`, a call to the
-   public API through the Proxy with only the pointer. If it passes, show the
-   Namespaces it returned and go on to step 5.
-4. If it fails: `passport-onboard handson check`. Show each missing item with
-   its `why`, which says what to change. If the secret is missing, run
-   `passport-onboard vault check passport/api-key` and tell the user which
-   part to fix: no secret at that path, or no key named `value`. When
-   `data.complete` is true, run `handson verify` again.
-5. Open `<data.console.url>` again, then say: **"If the console asks you to
-   sign in again, use `admin` / `passport-local` (written in
-   `~/.passport/onboarding/proxy.env`, under *Proxy console*). In *Activity*,
-   the top row is that call: `GET <API host>/public/v1/namespaces`. Click it.
-   *Resolved refs* is `<data.pointer>`, your pointer for `passport-api-key`;
-   *Outcome* and *Origin status* show 200, Passport's answer to the key the
-   Proxy sent. The key you stored is in the Secret Vault (HashiCorp) only;
-   the log, like your request, has just the pointer."** If
-   `data.console.event` has a `requestId`, add: **"Its *Request ID* is
-   `<data.console.event.requestId>`."** If `data.console.event` is null, tell
-   them to reload the page in a few seconds.
+   ```bash
+   <data.after>
+   ```
 
-## 10. Revoke the setup key — user, the agent checks
+   **You get the same answer: `<data.expected>`."** Then, in two sentences:
+   **"Your command held only `{{vault:<data.pointer>}}`. The Proxy swapped in
+   the real key on the way to the API; it runs in Docker here, and in your
+   own cluster in production. Only the Proxy and the Secret Vault
+   (HashiCorp) hold the key: not your terminal, your shell history, or me."**
+5. When they say done: `passport-onboard call check`. It looks for their call
+   in the Proxy's audit log.
+   - `pass: true`: say it worked. Add, as one optional line: **"The Proxy's
+     console at `<data.console.url>` (`admin` / `passport-local`) shows this
+     call under *Activity*; its *Resolved refs* is your pointer."**
+   - `seen: false`: relay `next.say`. If they saw `"status":"rejected"` with
+     `"key":"{{vau…"`, the call went straight to the API: the `eval` line
+     wasn't run in that tab.
+   - Still failing: `passport-onboard call verify` makes the same call
+     through the Proxy from here. If it passes, the Proxy works and the
+     problem is in their terminal: `troubleshooting.md`, "The user's call".
 
-1. Say: **"Now revoke your first API key in the app. It's been sitting in a
-   file, which is exactly what Passport is meant to replace."** When they say
-   done: `passport-onboard handson finish`. If the key still works, revocation
-   can take about 45 seconds; wait and run it again. It deletes `api-key.env`.
-2. Say: **"On `<PASSPORT_APP_URL>/setup`, tick *My request went through* to
-   finish *Add your own API*."** Then: **"You're set up. To register more APIs,
-   ask me to use the passport-public-api skill."**
+## What next — optional, the user picks
+
+Say: **"Passport is set up. Everything from here is optional."** Then menu,
+header "Next", with the options not done yet (`data.extras` from `status`):
+
+- **"Explore in the app"**: say **"Open `<PASSPORT_APP_URL>/setup`. Under
+  *See what was created*, click *Show me what was created* for a short tour.
+  Skip its *Run the demo call yourself* box; its command is outdated. Then
+  *Add your own API* walks you through an API you really use. Add it there
+  yourself, or ask me to do it."** Don't open it for them. You add APIs with
+  the passport-public-api skill, which calls Passport through the Proxy: it
+  needs *Secure your Passport API key* first. Offer that if they want your
+  help and it isn't done.
+- **"Secure your Passport API key"**: follow the section below.
+- **"Done for now"**: if `data.extras.setupKeyInFile` is true, say **"Your
+  setup key is still in `~/.passport/onboarding/api-key.env`. Pick *Secure
+  your Passport API key* any time, or revoke the key in the app."**
+
+After each option, show the menu again with what's left.
+
+## Secure your Passport API key — optional, plan shown first
+
+1. Say: **"The setup key you saved earlier is a Passport API key, and it sits
+   in a file: any program running as you, me included, can read it. I'll
+   protect it the way Passport protects the sample key. It goes into the
+   Secret Vault (HashiCorp), Passport's own API gets registered, and you call
+   it with a pointer."**
+2. `passport-onboard handson plan`. Show the plan as a table, as in the
+   sample API stage: the secret `secret/passport/api-key` in the Secret Vault
+   (HashiCorp), then the five objects. Say the Access Request is for 90 days,
+   the longest there is, because this grant keeps your access to the
+   Passport API working. Menu, header "Secure key": **"Create these"** /
+   **"Not now"**.
+3. `passport-onboard handson apply`. It copies the key from `api-key.env`
+   into the Secret Vault (HashiCorp) and creates the objects. Show one row per
+   object. If the Access Request isn't approved, show the hint and wait.
+4. `passport-onboard handson verify`. Show the Namespaces it returned, then
+   say: **"I called Passport's API with only your pointer. I also deleted
+   `api-key.env`: the key now lives only in the Secret Vault (HashiCorp). You
+   can make the same call in your tab:**
+
+   ```bash
+   <data.userCall>
+   ```
+
+   **Passport's own API skips the daemon, so this call uses `passport
+   request`, which goes to the Proxy directly."** Then: **"On
+   `<PASSPORT_APP_URL>/setup`, *Add your own API* is now ticked off part by
+   part. Tick *My request went through and the API received the real key* to
+   finish it."**
+
+   If it fails: `passport-onboard handson check`. Show each missing item with
+   its `why`, then run `handson apply` again.
+5. Say: **"Rotating the key shows what the pointer is for: the key changes,
+   and your pointer doesn't."** Menu, header "Rotate": **"Rotate the key
+   now"** / **"Not now"**.
+
+## Rotate the key — optional
+
+1. Say: **"Create a new API key in the app (`<PASSPORT_APP_URL>/me/api-keys`)
+   and copy it. Don't paste it here. Save it with the same command as before,
+   in your own terminal:**
+
+   ```bash
+   (umask 077; read -rs k && printf 'PASSPORT_API_KEY=%s\n' "$k" > ~/.passport/onboarding/api-key.env && echo Saved.)
+   ```
+
+   **Nothing appears while you paste. Press Enter and wait for `Saved.`"**
+2. When they say done: `passport-onboard handson rotate`. It stores the new
+   key as a new version of `secret/passport/api-key` and deletes
+   `api-key.env`. Say: **"The Secret Vault (HashiCorp) now holds the new key.
+   Your pointer is still `<data.pointer>`. Now revoke the old key in the app
+   (`<PASSPORT_APP_URL>/me/api-keys`): it's the one you created first."**
+3. When they say done: `passport-onboard handson finish`. If the old key still
+   works, revocation takes about 45 seconds; wait and run it again. The call
+   can take up to a minute to pass, because the Proxy caches a secret for
+   60 s. On a pass, say: **"The old key is revoked, and the same call still
+   works:**
+
+   ```bash
+   <data.userCall>
+   ```
+
+   **Your pointer didn't change, so nothing that uses it had to change. With
+   Passport, you rotate a key in the Secret Vault, never in code or config."**
 
 ## Coming back
 
@@ -284,8 +314,10 @@ When `status` shows `data.resume: true`:
 1. Run `passport-onboard doctor` first; things change between sessions.
 2. Show the progress line, then menu, header "Resume":
    **"Continue from <next stage>"** / **"Stop for now"**.
-3. Everything done: show the check results and menu **"Re-run the sample API call"**
-   (`demo verify`) / **"Done"**. Never just say "already set up".
+3. Everything done: show the check results, then the **What next** menu with
+   what's left in `data.extras`, plus **"Run the pointer call again"**
+   (`call plan`, then the user runs `data.after`). Never just say "already
+   set up".
 4. Don't repeat the welcome or explain finished stages again; one line is
    enough. Something broken: `troubleshooting.md`, "Coming back to a broken
    setup".

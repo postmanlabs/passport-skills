@@ -25,7 +25,9 @@ HANDSON_SECRET=passport-api-key   # the Secret Reference
 HANDSON_PATH=passport/api-key      # its secret, under secret/
 DEMO_RG="Passport demo API" HANDSON_RG="Passport public API"   # a Resource Group is named for its API
 API_HOST=${PASSPORT_API_URL#https://}; API_HOST=${API_HOST%%/*}
-STAGES="welcome setup-type machine-check account vault proxy cli demo handson"
+# The setup itself, in order. Securing the Passport API key and rotating it (handson) are optional
+# extras after it, so they aren't on the progress line.
+STAGES="welcome setup-type machine-check account vault proxy demo cli"
 STAGE=status
 
 # ---------- output ----------
@@ -46,8 +48,8 @@ stage_name() {
   case $1 in
     welcome) echo Welcome;; setup-type) echo "Choose your setup";; machine-check) echo "Check prerequisites";;
     account) echo "Sign in to the app";; vault) echo "Start the Secret Vault";; proxy) echo "Deploy the Proxy";;
-    cli) echo "Authenticate the CLI";; demo) echo "Verify secret resolution with a sample API";;
-    handson) echo "Protect your first API";; *) return 1;;
+    demo) echo "Register the sample API";; cli) echo "Sign in and call it with a pointer";;
+    *) return 1;;
   esac
 }
 
@@ -154,14 +156,19 @@ via_proxy() { # METHOD URL BODY HEADER
 # Where the user finds a request in the Proxy console: its URL, and the Proxy's audit event for the
 # newest request that carried this pointer (null if none yet). The Proxy appends one OTLP JSON line
 # per request to audit/audit.jsonl, after it has replied, so give it a few seconds.
+audit_events() { # pointer → one JSON line per audit event that carried it, oldest first
+  local f=$ONB/audit/audit.jsonl
+  [ -s "$f" ] || return 0
+  jq -c --arg p "$1" '.resourceLogs[]?.scopeLogs[]?.logRecords[]?
+    | (reduce .attributes[]? as $kv ({}; .[$kv.key] = ($kv.value.stringValue // $kv.value.intValue // [$kv.value.arrayValue.values[]?.stringValue]))) as $a
+    | select(($a["passport.secret_references_used"] // []) | index($p) != null)
+    | {requestId: $a["passport.request_id"], outcome: $a["passport.outcome"],
+       originStatus: ($a["http.response.status_code"] // null | tonumber? // null)}' "$f" 2>/dev/null
+}
 console_view() { # pointer
-  local f=$ONB/audit/audit.jsonl ev='' i
+  local ev='' i
   for i in 1 2 3 4 5; do
-    [ -s "$f" ] && ev=$(jq -c --arg p "$1" '.resourceLogs[]?.scopeLogs[]?.logRecords[]?
-      | (reduce .attributes[]? as $kv ({}; .[$kv.key] = ($kv.value.stringValue // $kv.value.intValue // [$kv.value.arrayValue.values[]?.stringValue]))) as $a
-      | select(($a["passport.secret_references_used"] // []) | index($p) != null)
-      | {requestId: $a["passport.request_id"], outcome: $a["passport.outcome"],
-         originStatus: ($a["http.response.status_code"] // null | tonumber? // null)}' "$f" 2>/dev/null | tail -1)
+    ev=$(audit_events "$1" | tail -1)
     [ -n "$ev" ] && break; sleep 1
   done
   printf '{"url":%s,"event":%s}' "$(js "$(env_get "$ONB/proxy.env" PASSPORT_PROXY_PUBLIC_MANAGEMENT_URL)/console")" "${ev:-null}"
@@ -211,11 +218,12 @@ cmd_status() {
   local i=0 line_text
   while [ $i -lt "$total" ]; do i=$((i + 1)); if [ $i -le "$n" ]; then bar="$bar#"; else bar="$bar-"; fi; done
   local label=''; [ -n "$next" ] && label=$(stage_name "$next")
-  # handson is two steps for the user: after verify only the revoke is left
-  [ "$next" = handson ] && [ "$(sget .handson.verified)" = true ] && label="Revoke the setup key"
   [ -n "$next" ] && line_text="[$bar] $n/$total done · next: $label" || line_text="[$bar] $total/$total done · Passport is set up"
   if $line; then printf '%s\n' "$line_text"; return 0; fi
-  emit "{\"os\":$(js "$os"),\"done\":[${done_list}],\"next\":$(js "$next"),\"resume\":$([ "$n" -gt 0 ] && echo true || echo false),\"line\":$(js "$line_text")}"
+  # The optional extras after setup: where each stands, so a resumed session offers only what's left.
+  local extras
+  extras="{\"keySecured\":$([ "$(sget .handson.verified)" = true ] && echo true || echo false),\"keyRotated\":$([ "$(sget .handson.rotated)" = true ] && echo true || echo false),\"setupKeyInFile\":$([ -n "$(env_get "$ONB/api-key.env" PASSPORT_API_KEY)" ] && echo true || echo false)}"
+  emit "{\"os\":$(js "$os"),\"done\":[${done_list}],\"next\":$(js "$next"),\"resume\":$([ "$n" -gt 0 ] && echo true || echo false),\"line\":$(js "$line_text"),\"extras\":$extras}"
 }
 live_ok() { # stage — reality wins over state.json for the parts that can break
   case $1 in
@@ -499,11 +507,71 @@ cmd_cli() {
   STAGE=cli
   case ${1:-} in
     check)
-      need passport; state_init
-      if passport whoami >/dev/null 2>&1; then mark_done cli; emit '{"signedIn":true}'
-      else emit '{"signedIn":false}' agent "Not signed in yet" "passport login"; exit 2; fi;;
+      need passport jq; state_init
+      passport whoami >/dev/null 2>&1 || { emit '{"signedIn":false}' user "Not signed in yet. Run passport login in your own terminal tab" "passport login"; exit 2; }
+      local daemon=false
+      passport daemon status --json 2>/dev/null | jq -e '.running == true' >/dev/null 2>&1 && daemon=true
+      emit "{\"signedIn\":true,\"daemonRunning\":$daemon,\"os\":$(js "$(uname -s)")}";;
     *) die 1 usage "passport-onboard cli check";;
   esac
+}
+
+# ---------- the user's own call: before (key in hand) and after (pointer) ----------
+SHELLENV_CMD='eval "$(passport daemon shellenv)"'
+BEFORE_CMD="curl -s -H 'x-demo-api-key: $SAMPLE_KEY' https://$PASSPORT_DEMO_API_HOST/"
+cmd_call() {
+  STAGE=cli
+  need passport jq; state_init
+  case ${1:-} in
+    plan) call_plan;;
+    check) call_check;;
+    verify) call_verify;;
+    *) die 1 usage "passport-onboard call plan | call check | call verify";;
+  esac
+}
+demo_pointer() { # refreshes the certificate, then prints the user's pointer for the demo Endpoint
+  [ -n "$(sget .demo.grant)" ] || die 3 demo_first "Run: passport-onboard demo apply"
+  passport whoami >/dev/null 2>&1 || die 2 cli_signed_out "The Passport CLI isn't signed in. Run passport login in your own terminal tab."
+  passport refresh >/dev/null 2>&1 || die 1 refresh_failed "passport refresh failed. Is the CLI signed in? Run: passport login"
+  local ref; ref=$(pointer "GET $PASSPORT_DEMO_API_HOST/" demo)
+  [ -n "$ref" ] || die 1 no_pointer "Your client certificate has no pointer for GET $PASSPORT_DEMO_API_HOST/ yet. Check the Access Grant is active in the app ($PASSPORT_APP_URL), then rerun."
+  printf '%s' "$ref"
+}
+call_plan() {
+  local ref rc; ref=$(demo_pointer); rc=$?; [ "$rc" -eq 0 ] || { printf '%s\n' "$ref"; exit "$rc"; }   # die ran in the subshell
+  sset '.call.pointer = $v' "$ref"
+  sset '.call.seen = ($v | tonumber)' "$(audit_events "$ref" | wc -l | tr -d ' ')"   # calls already in the audit log
+  emit "{\"pointer\":$(js "$ref"),\"shellenv\":$(js "$SHELLENV_CMD"),\"before\":$(js "$BEFORE_CMD"),\"after\":$(js "curl -s -H 'x-demo-api-key: {{vault:$ref}}' https://$PASSPORT_DEMO_API_HOST/"),\"expected\":$(js '{"status":"authenticated","key":"sdfds**************","key_length":19}'),\"os\":$(js "$(uname -s)")}" \
+    user "Run the shellenv line, then the after command, in your own terminal tab" "passport-onboard call check"
+}
+call_check() { # did the user's call reach the Proxy with the pointer, and the demo API accept the key?
+  local ref seen n ev st i
+  ref=$(sget .call.pointer); [ -n "$ref" ] || die 3 plan_first "Run: passport-onboard call plan"
+  seen=$(sget .call.seen); seen=${seen:-0}
+  for i in 1 2 3 4 5; do n=$(audit_events "$ref" | wc -l | tr -d ' '); [ "$n" -gt "$seen" ] && break; sleep 1; done
+  if [ "$n" -le "$seen" ]; then
+    emit "{\"seen\":false,\"pointer\":$(js "$ref")}" user "No call with your pointer reached the Proxy. In that tab, run the shellenv line first, then the after command again. If it answered rejected with key {{vau…, the call went straight to the API: see troubleshooting.md, 'The user's call'." "passport-onboard call check"
+    exit 2
+  fi
+  ev=$(audit_events "$ref" | tail -1); st=$(printf '%s' "$ev" | jq -r '.originStatus // empty')
+  if [ "$st" = 200 ]; then
+    mark_done cli
+    emit "{\"pass\":true,\"pointer\":$(js "$ref"),\"console\":$(console_view "$ref")}"
+  else
+    die 1 call_failed "Your call reached the Proxy, but the demo API answered ${st:-nothing}. See troubleshooting.md, 'The user's call'."
+  fi
+}
+call_verify() { # the agent's own call through the Proxy: tells a Proxy problem from a terminal problem
+  local ref key len st rc
+  ref=$(demo_pointer); rc=$?; [ "$rc" -eq 0 ] || { printf '%s\n' "$ref"; exit "$rc"; }
+  via_proxy GET "https://$PASSPORT_DEMO_API_HOST/" "" "x-demo-api-key: {{vault:$ref}}"
+  [ -n "$CLI_REAUTH" ] && die 2 cli_signed_out "The Passport CLI's sign-in expired. Run passport login in your own terminal tab."
+  st=$(jq -r '.status // empty' "$API_BODY" 2>/dev/null); key=$(jq -r '.key // empty' "$API_BODY" 2>/dev/null); len=$(jq -r '.key_length // empty' "$API_BODY" 2>/dev/null)
+  if [ "$st" = authenticated ] && [ "$len" = 19 ]; then
+    emit "{\"pass\":true,\"http\":$(js "$API_STATUS"),\"pointer\":$(js "$ref"),\"keyReceived\":$(js "$key"),\"keyLength\":$len}"
+  else
+    die 1 demo_failed "The call through the Proxy didn't pass (HTTP $API_STATUS, received ${key:-nothing}, length ${len:-?}${PROXY_ERR:+, proxy error $PROXY_ERR}). See troubleshooting.md."
+  fi
 }
 
 cmd_demo() {
@@ -517,84 +585,93 @@ cmd_demo() {
       {\"type\":\"Endpoint\",\"method\":\"GET\",\"host\":\"$PASSPORT_DEMO_API_HOST\",\"path\":\"/\",\"slot\":\"x-demo-api-key\"},
       {\"type\":\"Access Request\",\"durationDays\":7}]}";;
     apply) demo_apply;;
-    verify) demo_verify;;
-    *) die 1 usage "passport-onboard demo plan | demo apply | demo verify";;
+    *) die 1 usage "passport-onboard demo plan | demo apply";;
   esac
 }
-demo_apply() {
-  local ns rg ref ep gr ar st objs='' reused i
-  add() { objs="$objs${objs:+,}{\"type\":$(js "$1"),\"id\":$(js "$2"),\"reused\":$3}"; }
-  ns=$(find_id /public/v1/namespaces '.name == $v' "$DEMO_NS") || die 1 api_error "Listing Namespaces failed ($(api_status)). $(api_err)"
+# A Namespace, Resource Group, Secret Reference, Endpoint with one slot, and an approved Access Grant,
+# each reused by name when it exists and created otherwise; IDs go under .<prefix> in state. Sets OBJS
+# (one JSON row per object). Exits 2 when the Access Request waits on an admin.
+ensure_api() { # prefix namespace group secret vaultKey method host path slot accessType days message
+  local p=$1 nsn=$2 rgn=$3 sec=$4 vk=$5 m=$6 h=$7 pa=$8 slot=$9 at=${10} days=${11} msg=${12}
+  local ns rg ref ep gr ar st reused i
+  OBJS=''
+  add() { OBJS="$OBJS${OBJS:+,}{\"type\":$(js "$1"),\"id\":$(js "$2"),\"reused\":$3}"; }
+  ns=$(find_id /public/v1/namespaces '.name == $v' "$nsn") || die 1 api_error "Listing Namespaces failed ($(api_status)). $(api_err)"
   reused=true; [ -n "$ns" ] || { reused=false
-    ns=$(create /public/v1/namespaces "$(jq -nc --arg n "$DEMO_NS" '{name:$n,description:"Passport onboarding demo"}')") || die 1 api_error "Creating the Namespace failed. $(api_err)"; }
-  sset '.demo.ns = $v' "$ns"; add Namespace "$ns" $reused
-  rg=$(find_id "/public/v1/namespaces/$ns/resource-groups" '.name == $v' "$DEMO_RG") || die 1 api_error "Listing Resource Groups failed. $(api_err)"
+    ns=$(create /public/v1/namespaces "$(jq -nc --arg n "$nsn" --arg d "$msg" '{name:$n,description:$d}')") || die 1 api_error "Creating the Namespace failed. $(api_err)"; }
+  sset ".$p.ns = \$v" "$ns"; add Namespace "$ns" $reused
+  rg=$(find_id "/public/v1/namespaces/$ns/resource-groups" '.name == $v' "$rgn") || die 1 api_error "Listing Resource Groups failed. $(api_err)"
   reused=true; [ -n "$rg" ] || { reused=false
-    rg=$(create "/public/v1/namespaces/$ns/resource-groups" "$(jq -nc --arg n "$DEMO_RG" '{name:$n,description:"Passport onboarding demo",source:"manual"}')") || die 1 api_error "Creating the Resource Group failed. $(api_err)"; }
-  sset '.demo.rg = $v' "$rg"; add "Resource Group" "$rg" $reused
-  ref=$(find_id "/public/v1/namespaces/$ns/secret-references" '.name == $v' demo) || die 1 api_error "Listing Secret References failed. $(api_err)"
+    rg=$(create "/public/v1/namespaces/$ns/resource-groups" "$(jq -nc --arg n "$rgn" --arg d "$msg" '{name:$n,description:$d,source:"manual"}')") || die 1 api_error "Creating the Resource Group failed. $(api_err)"; }
+  sset ".$p.rg = \$v" "$rg"; add "Resource Group" "$rg" $reused
+  ref=$(find_id "/public/v1/namespaces/$ns/secret-references" '.name == $v' "$sec") || die 1 api_error "Listing Secret References failed. $(api_err)"
   reused=true; [ -n "$ref" ] || { reused=false
-    ref=$(create "/public/v1/namespaces/$ns/secret-references" '{"name":"demo","vaultType":"hashicorp","vaultKey":"demo-api-key"}') || die 1 api_error "Creating the Secret Reference failed. $(api_err)"; }
-  sset '.demo.ref = $v' "$ref"; add "Secret Reference" "$ref" $reused
-  ep=$(find_id "/public/v1/namespaces/$ns/endpoints" '.method == "GET" and .host == $v and .path == "/"' "$PASSPORT_DEMO_API_HOST") || die 1 api_error "Listing Endpoints failed. $(api_err)"
+    ref=$(create "/public/v1/namespaces/$ns/secret-references" "$(jq -nc --arg n "$sec" --arg k "$vk" '{name:$n,vaultType:"hashicorp",vaultKey:$k}')") || die 1 api_error "Creating the Secret Reference failed. $(api_err)"; }
+  sset ".$p.ref = \$v" "$ref"; add "Secret Reference" "$ref" $reused
+  ep=$(find_id "/public/v1/namespaces/$ns/endpoints" ".method == \"$m\" and .host == \$v and .path == \"$pa\"" "$h") || die 1 api_error "Listing Endpoints failed. $(api_err)"
   reused=true; [ -n "$ep" ] || { reused=false
-    ep=$(create "/public/v1/namespaces/$ns/endpoints" "$(jq -nc --arg h "$PASSPORT_DEMO_API_HOST" --arg r "$ref" --arg g "$rg" '{method:"GET",host:$h,path:"/",secrets:[{label:"x-demo-api-key",secretReferenceId:$r}],resourceGroupIds:[$g]}')") || die 1 api_error "Creating the Endpoint failed. $(api_err)"; }
-  sset '.demo.ep = $v' "$ep"; add Endpoint "$ep" $reused
+    ep=$(create "/public/v1/namespaces/$ns/endpoints" "$(jq -nc --arg m "$m" --arg h "$h" --arg pa "$pa" --arg l "$slot" --arg r "$ref" --arg g "$rg" '{method:$m,host:$h,path:$pa,secrets:[{label:$l,secretReferenceId:$r}],resourceGroupIds:[$g]}')") || die 1 api_error "Creating the Endpoint failed. $(api_err)"; }
+  sset ".$p.ep = \$v" "$ep"; add Endpoint "$ep" $reused
   gr=$(active_grant "$ns" "$rg" "$ep") || die 1 api_error "Listing Access Grants failed. $(api_err)"
   reused=true
   if [ -z "$gr" ]; then
     reused=false
-    ar=$(create /public/v1/access-requests "$(jq -nc --arg ns "$ns" --arg ep "$ep" '{namespaceId:$ns,entities:[{type:"resource_endpoint",id:$ep}],message:"Passport onboarding demo",durationDays:7}')") || die 1 api_error "Creating the Access Request failed. $(api_err)"
-    sset '.demo.ar = $v' "$ar"; add "Access Request" "$ar" false
+    local id=$ep; [ "$at" = resource_group ] && id=$rg
+    ar=$(create /public/v1/access-requests "$(jq -nc --arg ns "$ns" --arg t "$at" --arg id "$id" --arg msg "$msg" --argjson d "$days" '{namespaceId:$ns,entities:[{type:$t,id:$id}],message:$msg,durationDays:$d}')") || die 1 api_error "Creating the Access Request failed. $(api_err)"
+    sset ".$p.ar = \$v" "$ar"; add "Access Request" "$ar" false
     st=$(jq -r '.data.status // empty' "$API_BODY" 2>/dev/null)
     if [ "$st" != approved ]; then
       api GET "/public/v1/access-requests/$ar"
       [ "$API_STATUS" = 200 ] || die 1 api_error "Reading the Access Request failed ($API_STATUS). $(api_err)"
       st=$(jq -r '.data.status // empty' "$API_BODY" 2>/dev/null)
     fi
-    [ "$st" = approved ] || { emit "{\"objects\":[$objs],\"accessRequest\":$(js "$st")}" user "The Access Request is $st. Approve it in the app: $PASSPORT_APP_URL/approval-requests" "passport-onboard demo apply"; exit 2; }
+    [ "$st" = approved ] || { emit "{\"objects\":[$OBJS],\"accessRequest\":$(js "$st")}" user "The Access Request is $st. Approve it in the app: $PASSPORT_APP_URL/approval-requests" "passport-onboard $p apply"; exit 2; }
     for i in 1 2 3 4 5; do gr=$(active_grant "$ns" "$rg" "$ep"); [ -n "$gr" ] && break; sleep 2; done
     [ -n "$gr" ] || die 1 grant_missing "The request is approved but no active Access Grant showed up yet. Rerun in a minute."
   fi
-  sset '.demo.grant = $v' "$gr"; add "Access Grant" "$gr" $reused
-  emit "{\"objects\":[$objs]}" agent "Demo objects ready" "passport-onboard demo verify"
+  sset ".$p.grant = \$v" "$gr"; add "Access Grant" "$gr" $reused
 }
-demo_verify() {
-  need passport
-  local ref key len st
-  [ -n "$(sget .demo.grant)" ] || die 3 demo_first "Run: passport-onboard demo apply"
-  passport refresh >/dev/null 2>&1 || die 1 refresh_failed "passport refresh failed. Is the CLI signed in? Run: passport login"
-  ref=$(pointer "GET $PASSPORT_DEMO_API_HOST/" demo)
-  [ -n "$ref" ] || die 1 no_pointer "Your client certificate has no pointer for GET $PASSPORT_DEMO_API_HOST/ yet. Check the Access Grant is active in the app ($PASSPORT_APP_URL), then rerun."
-  via_proxy GET "https://$PASSPORT_DEMO_API_HOST/" "" "x-demo-api-key: {{vault:$ref}}"
-  [ -n "$CLI_REAUTH" ] && die 2 cli_signed_out "The Passport CLI's sign-in expired. Run: passport login"
-  st=$(jq -r '.status // empty' "$API_BODY" 2>/dev/null); key=$(jq -r '.key // empty' "$API_BODY" 2>/dev/null); len=$(jq -r '.key_length // empty' "$API_BODY" 2>/dev/null)
-  if [ "$st" = authenticated ] && [ "$len" = 19 ]; then
-    mark_done demo
-    emit "{\"pass\":true,\"http\":$(js "$API_STATUS"),\"pointer\":$(js "$ref"),\"keyReceived\":$(js "$key"),\"keyLength\":$len,\"console\":$(console_view "$ref")}"
-  else
-    die 1 demo_failed "The demo call didn't pass (HTTP $API_STATUS, received ${key:-nothing}, length ${len:-?}${PROXY_ERR:+, proxy error $PROXY_ERR}). See troubleshooting.md."
-  fi
+demo_apply() {
+  ensure_api demo "$DEMO_NS" "$DEMO_RG" demo demo-api-key GET "$PASSPORT_DEMO_API_HOST" / x-demo-api-key resource_endpoint 7 "Passport onboarding demo"
+  mark_done demo
+  emit "{\"objects\":[$OBJS]}" user "Run passport login in your own terminal tab" "passport-onboard cli check"
 }
 
+# ---------- optional: move the setup key into the Secret Vault, then rotate it ----------
+vexec_in() { VAULT_TOKEN=$(cat "$ONB/vault/root-token" 2>/dev/null) docker exec -i -e VAULT_TOKEN "$VAULT_C" vault "$@"; }   # value=- reads stdin
+vault_value() { vexec kv get -format=json ${2:+-version="$2"} "secret/$1" 2>/dev/null | jq -r '.data.data.value // empty'; }
+vault_version() { vexec kv get -format=json "secret/$1" 2>/dev/null | jq -r '.data.metadata.version // empty'; }
+user_api_call() { printf "passport request -H 'Authorization: Bearer {{vault:%s}}' -- %s/public/v1/namespaces" "$1" "$PASSPORT_API_URL"; }
 cmd_handson() {
   STAGE=handson
   need curl jq; state_init
   case ${1:-} in
-    plan) local ui create=''; ui=$(vault_ui)
-      # The Secret Vault (HashiCorp) UI's create form, path filled in; it survives the sign-in redirect.
-      [ -n "$ui" ] && create="$ui/vault/secrets-engines/secret/kv/create?initialKey=$(jq -rn --arg p "$HANDSON_PATH" '$p|@uri')"
-      emit "{\"vault\":{\"mount\":\"secret\",\"path\":\"$HANDSON_PATH\",\"key\":\"value\",\"ui\":$(js "$ui"),\"createUrl\":$(js "$create")},\"objects\":[
+    plan) emit "{\"vault\":{\"mount\":\"secret\",\"path\":\"$HANDSON_PATH\",\"key\":\"value\"},\"objects\":[
       {\"type\":\"Namespace\",\"name\":\"$HANDSON_NS\"},
       {\"type\":\"Resource Group\",\"name\":\"$HANDSON_RG\",\"host\":\"$API_HOST\"},
       {\"type\":\"Secret Reference\",\"name\":\"$HANDSON_SECRET\",\"vaultType\":\"hashicorp\",\"vaultPath\":\"$HANDSON_PATH\"},
       {\"type\":\"Endpoint\",\"method\":\"*\",\"host\":\"$API_HOST\",\"path\":\"/public/v1/*\",\"slot\":\"Authorization\",\"slotSecretReference\":\"$HANDSON_SECRET\",\"requestHeader\":\"Authorization: Bearer {{vault:<your pointer>}}\"},
       {\"type\":\"Access Request\",\"on\":\"the Resource Group\",\"durationDays\":90}]}";;
+    apply) handson_apply;;
     check) handson_check;;
     verify) handson_verify;;
+    rotate) handson_rotate;;
     finish) handson_finish;;
-    *) die 1 usage "passport-onboard handson plan | check | verify | finish";;
+    *) die 1 usage "passport-onboard handson plan | apply | check | verify | rotate | finish";;
   esac
+}
+handson_apply() { # the setup key into the Secret Vault, then the objects that let the Proxy send it
+  need docker
+  local key
+  vault_ok || die 3 vault_down "The Secret Vault (HashiCorp) isn't running. Run: passport-onboard vault up"
+  key=$(env_get "$ONB/api-key.env" PASSPORT_API_KEY)
+  if [ -n "$key" ]; then
+    printf '%s' "$key" | vexec_in kv put "secret/$HANDSON_PATH" value=- >/dev/null || die 1 vault_write "Couldn't store the key in the Secret Vault (HashiCorp)"
+  elif [ -z "$(vault_value "$HANDSON_PATH")" ]; then
+    die 3 key_not_in_file "The setup key is in neither api-key.env nor the Secret Vault (HashiCorp). Create an API key at $PASSPORT_APP_URL/me/api-keys, then run in your own terminal and paste it: $API_KEY_PASTE_CMD"
+  fi
+  ensure_api handson "$HANDSON_NS" "$HANDSON_RG" "$HANDSON_SECRET" "$HANDSON_PATH" '*' "$API_HOST" '/public/v1/*' Authorization resource_group 90 "Passport public API, called through the Proxy"
+  emit "{\"vault\":$(js "secret/$HANDSON_PATH"),\"objects\":[$OBJS]}" agent "Objects ready" "passport-onboard handson verify"
 }
 handson_check() {
   local ns='' ep='' near='' rg='' ref='' gr='' secret=false missing=0 items=''
@@ -639,34 +716,61 @@ handson_check() {
   if [ "$missing" -eq 0 ]; then emit "{\"complete\":true,\"items\":[$items]}" agent "Everything is in place" "passport-onboard handson verify"
   else emit "{\"complete\":false,\"items\":[$items]}" user "$missing item(s) still missing"; exit 2; fi
 }
-handson_verify() {
+handson_verify() { # the Passport API called through the Proxy with the pointer; then the key leaves the file
   need passport
   local ref
-  passport refresh >/dev/null 2>&1 || die 1 refresh_failed "passport refresh failed. Is the CLI signed in? Run: passport login"
+  passport refresh >/dev/null 2>&1 || die 1 refresh_failed "passport refresh failed. Is the CLI signed in? Run passport login in your own terminal tab."
   ref=$(pointer "$HANDSON_EP" "$HANDSON_SECRET")
   [ -n "$ref" ] || die 1 no_pointer "Your client certificate has no pointer for $HANDSON_EP yet. Check the Access Grant on $HANDSON_RG is active in the app ($PASSPORT_APP_URL), then rerun."
   via_proxy GET "$PASSPORT_API_URL/public/v1/namespaces" "" "Authorization: Bearer {{vault:$ref}}"
-  [ -n "$CLI_REAUTH" ] && die 2 cli_signed_out "The Passport CLI's sign-in expired. Run: passport login"
+  [ -n "$CLI_REAUTH" ] && die 2 cli_signed_out "The Passport CLI's sign-in expired. Run passport login in your own terminal tab."
   if [ "$API_STATUS" = 200 ] && jq -e --arg n "$HANDSON_NS" '[.data[]?.name] | index($n)' "$API_BODY" >/dev/null 2>&1; then
-    sset '.handson.verified = $v' true
-    emit "{\"pass\":true,\"http\":200,\"namespaces\":$(jq -c '[.data[]?.name]' "$API_BODY"),\"pointer\":$(js "$ref"),\"console\":$(console_view "$ref")}" user "Revoke the first API key in the app, then tell me" "passport-onboard handson finish"
+    # The Proxy sends the key from the Secret Vault now; the copy in the file has done its job.
+    rm -f "$ONB/api-key.env"
+    sset '.handson.verified = $v' true; sset '.handson.pointer = $v' "$ref"
+    emit "{\"pass\":true,\"http\":200,\"namespaces\":$(jq -c '[.data[]?.name]' "$API_BODY"),\"pointer\":$(js "$ref"),\"userCall\":$(js "$(user_api_call "$ref")"),\"keyFileDeleted\":true,\"console\":$(console_view "$ref")}"
   else
     die 1 handson_failed "The call through the Proxy didn't pass (HTTP $API_STATUS${PROXY_ERR:+, proxy error $PROXY_ERR}). $(api_err) See troubleshooting.md."
   fi
 }
-handson_finish() { # confirms the first key is revoked, then deletes its file
-  local key code f=$ONB/api-key.env
+handson_rotate() { # the user saved a new key into api-key.env: it replaces the old one in the Secret Vault
+  need docker passport
+  local key old ver ref
   [ "$(sget .handson.verified)" = true ] || die 3 verify_first "Run: passport-onboard handson verify"
-  key=$(env_get "$f" PASSPORT_API_KEY)
-  if [ -n "$key" ]; then
-    code=$(printf 'header = "Authorization: Bearer %s"\n' "$key" | curl -sS -m 30 --config - -o /dev/null -w '%{http_code}' "$PASSPORT_API_URL/public/v1/namespaces")
+  key=$(env_get "$ONB/api-key.env" PASSPORT_API_KEY)
+  [ -n "$key" ] || die 2 key_empty "Create a new API key at $PASSPORT_APP_URL/me/api-keys, then run in your own terminal and paste it: $API_KEY_PASTE_CMD"
+  old=$(vault_value "$HANDSON_PATH"); ver=$(vault_version "$HANDSON_PATH")
+  [ -n "$old" ] && [ -n "$ver" ] || die 3 secure_first "The Secret Vault (HashiCorp) has no key at secret/$HANDSON_PATH. Run: passport-onboard handson apply"
+  [ "$key" != "$old" ] || { rm -f "$ONB/api-key.env"; die 2 same_key "That's the key already in the Secret Vault (HashiCorp). Create a new one at $PASSPORT_APP_URL/me/api-keys, then save it again: $API_KEY_PASTE_CMD"; }
+  printf '%s' "$key" | vexec_in kv put "secret/$HANDSON_PATH" value=- >/dev/null || die 1 vault_write "Couldn't store the new key in the Secret Vault (HashiCorp)"
+  rm -f "$ONB/api-key.env"
+  sset '.handson.oldVersion = ($v | tonumber)' "$ver"
+  ref=$(pointer "$HANDSON_EP" "$HANDSON_SECRET")
+  emit "{\"vault\":$(js "secret/$HANDSON_PATH"),\"newVersion\":$((ver + 1)),\"pointer\":$(js "$ref"),\"samePointer\":$([ "$ref" = "$(sget .handson.pointer)" ] && echo true || echo false),\"userCall\":$(js "$(user_api_call "$ref")")}" \
+    user "Revoke the old key in the app ($PASSPORT_APP_URL/me/api-keys), then tell me" "passport-onboard handson finish"
+}
+handson_finish() { # the old key is revoked, and the same pointer still works, now with the new key
+  need docker passport
+  local ver old code ref i
+  ver=$(sget .handson.oldVersion); [ -n "$ver" ] || die 3 rotate_first "Run: passport-onboard handson rotate"
+  old=$(vault_value "$HANDSON_PATH" "$ver")
+  if [ -n "$old" ]; then
+    code=$(printf 'header = "Authorization: Bearer %s"\n' "$old" | curl -sS -m 30 --config - -o /dev/null -w '%{http_code}' "$PASSPORT_API_URL/public/v1/namespaces")
     case $code in
       401|403) ;;
-      *) emit "{\"revoked\":false,\"http\":$(js "$code")}" user "The first key still works. Revoke it in the app ($PASSPORT_APP_URL/me/api-keys); revocation takes about 45 seconds" "passport-onboard handson finish"; exit 2;;
+      *) emit "{\"revoked\":false,\"http\":$(js "$code")}" user "The old key still works. Revoke it in the app ($PASSPORT_APP_URL/me/api-keys); revocation takes about 45 seconds" "passport-onboard handson finish"; exit 2;;
     esac
+    vexec kv destroy -versions="$ver" "secret/$HANDSON_PATH" >/dev/null 2>&1   # a revoked key: nothing to keep
   fi
-  rm -f "$f"; mark_done handson
-  emit "{\"revoked\":true,\"keyFileDeleted\":true}"
+  # The Proxy caches a secret for up to 60 s, so for a minute it can still send the revoked key.
+  ref=$(pointer "$HANDSON_EP" "$HANDSON_SECRET")
+  for i in $(seq 1 15); do
+    via_proxy GET "$PASSPORT_API_URL/public/v1/namespaces" "" "Authorization: Bearer {{vault:$ref}}"
+    [ "$API_STATUS" = 200 ] && break; sleep 5
+  done
+  [ "$API_STATUS" = 200 ] || die 1 rotate_failed "The call with your pointer still fails (HTTP $API_STATUS${PROXY_ERR:+, proxy error $PROXY_ERR}) after the Proxy's 60 s secret cache. $(api_err) See troubleshooting.md."
+  sset '.handson.rotated = $v' true
+  emit "{\"pass\":true,\"oldKeyRevoked\":true,\"pointer\":$(js "$ref"),\"samePointer\":$([ "$ref" = "$(sget .handson.pointer)" ] && echo true || echo false),\"userCall\":$(js "$(user_api_call "$ref")"),\"console\":$(console_view "$ref")}"
 }
 
 usage() {
@@ -680,9 +784,10 @@ passport-onboard — agent-side helper for the passport-setup skill (the user ne
   proxy prepare        create the Proxy's keys and the two files the user's save commands fill in
   key check            check the API key: team admin, team ID, existing Proxy Configuration
   proxy start          start the Proxy from proxy.env and wait until it registers
-  cli check            is the Passport CLI signed in
-  demo plan|apply|verify
-  handson plan|check|verify|finish
+  demo plan|apply      the sample API's objects, made with the setup key
+  cli check            is the Passport CLI signed in, and its daemon running
+  call plan|check|verify  the user's before/after calls; check reads the Proxy's audit log
+  handson plan|apply|check|verify|rotate|finish  optional: the setup key into the Secret Vault, then rotated
 EOF
 }
 
@@ -694,6 +799,7 @@ case ${1:-} in
   proxy) shift; cmd_proxy "$@";;
   key) shift; cmd_key "$@";;
   cli) shift; cmd_cli "$@";;
+  call) shift; cmd_call "$@";;
   demo) shift; cmd_demo "$@";;
   handson) shift; cmd_handson "$@";;
   -h|--help|help|'') usage;;

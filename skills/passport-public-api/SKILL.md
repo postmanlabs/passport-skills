@@ -43,8 +43,8 @@ passport-setup skill; don't set Passport up from here. `WORKOS_REAUTH_REQUIRED`
 ## Authenticate: through the Proxy, never with a key in hand
 
 You call this API the way any Passport user calls an API: with a pointer,
-through the Proxy. The passport-setup skill's "Protect your first API" step
-sets it up (Namespace `passport-api`, Secret Reference `passport-api-key`):
+through the Proxy. The passport-setup skill's optional "Secure your Passport API key"
+step sets it up (Namespace `passport-api`, Secret Reference `passport-api-key`):
 
 ```bash
 . "$SKILL_DIR/references/urls.env"   # $SKILL_DIR = this skill's folder
@@ -60,8 +60,8 @@ passport request -X POST -H "Authorization: Bearer {{vault:$REF}}" \
 
 - `REF` empty, or a `401` / `x-passport-proxy-error: unauthorized`: run
   `passport refresh`, read `REF` again, retry once. Still failing: no Access
-  Grant covers that Endpoint. "Protect your first API" isn't done (use the
-  passport-setup skill), or the grant on `passport-api` expired (7, 30 or 90
+  Grant covers that Endpoint. "Secure your Passport API key" isn't done (offer
+  the passport-setup skill's step), or the grant on `passport-api` expired (7, 30 or 90
   days) and the user requests access again in the app; it can't be renewed
   through the API it guards. Never ask for the key itself, and never fall back
   to a raw key in an env variable or file.
