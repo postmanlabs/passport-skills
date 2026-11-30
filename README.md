@@ -59,7 +59,8 @@ The agent reads `AGENTS.md`, which points it at the right skill. The stage-by-st
 - A Passport account; the skill helps you sign up. You need to be a team admin; a new signup is one.
 
 ## Safety
-Secrets never go in the chat: you paste them into files on your machine or into the Secret Vault (HashiCorp) UI.
+Secrets never go in the chat: you save them into files on your machine with a command in your own
+terminal that doesn't show them, or into the Secret Vault (HashiCorp) UI.
 The skill never reads the CLI's `passportrc`, never approves its own access requests, shows its plan
 before creating anything, and never deletes anything it didn't make.
 

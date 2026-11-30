@@ -19,6 +19,12 @@ marked as such; it isn't a test.
   without printing any value.
 - `proxy prepare`: creates `ca.pem`, `ref.pem`, `api-key.env`, `proxy.env`
   (all owner-only) and fills every skill-owned line of `proxy.env`.
+- The two save commands in the Proxy stage (2026-12-01, in a pseudo-terminal,
+  zsh and macOS `/bin/bash` 3.2): nothing is echoed but `Saved.`; the files
+  come out mode 600, new or overwritten; the two-line paste works with or
+  without a trailing newline. `proxy start` moves the two lines into
+  `proxy.env` and deletes `proxy-enrollment.env`; a token-only paste stops
+  with `enrollment_paste_bad`.
 - `proxy start` with an earlier Proxy image and a fake enrollment token: the
   Proxy starts as the host user, reads its keys from the read-only mount and
   its settings from `proxy.env`, reaches Passport Cloud, and is refused with

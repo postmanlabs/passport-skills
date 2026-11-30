@@ -72,7 +72,11 @@ env_set() { # file key value — replaces the KEY= line, keeps comments and ever
   awk -v k="$2" -v v="$3" 'index($0, k "=") == 1 { print k "=" v; done = 1; next } { print } END { if (!done) print k "=" v }' "$1" > "$tmp" \
     && chmod 600 "$tmp" && mv "$tmp" "$1"
 }
-# The user's paste command (stages.md, Deploy the Proxy) writes the app's two lines here, as it
+# The commands the user runs in their own terminal to save a secret without showing it (stages.md,
+# Deploy the Proxy). Hints repeat them, so a rerun never needs the stage copy.
+API_KEY_PASTE_CMD="(umask 077; read -rs k && printf 'PASSPORT_API_KEY=%s\\n' \"\$k\" > ~/.passport/onboarding/api-key.env && echo Saved.)"
+# The second writes the app's two lines to proxy-enrollment.env, as it
+
 # can't edit proxy.env in place with shell built-ins alone. Move them into proxy.env, then delete it.
 ENROLL_PASTE_CMD="(umask 077; read -rs a && read -rs b && printf '%s\\n%s\\n' \"\$a\" \"\$b\" > ~/.passport/onboarding/proxy-enrollment.env && echo Saved.)"
 merge_enrollment() {
@@ -399,7 +403,7 @@ cmd_key() {
 key_check() {
   need curl jq; state_init
   [ -s "$ONB/api-key.env" ] || die 3 prepare_first "Run: passport-onboard proxy prepare"
-  [ -n "$(env_get "$ONB/api-key.env" PASSPORT_API_KEY)" ] || die 2 key_empty "PASSPORT_API_KEY in $ONB/api-key.env is still empty"
+  [ -n "$(env_get "$ONB/api-key.env" PASSPORT_API_KEY)" ] || die 2 key_empty "PASSPORT_API_KEY in $ONB/api-key.env is still empty. Copy the key again, then run in your own terminal and paste it: $API_KEY_PASTE_CMD"
   api GET /public/v1/me
   case $API_STATUS in
     200)
@@ -421,7 +425,7 @@ key_check() {
       else
         emit "{\"teamId\":$(js "$team"),\"admin\":true,\"proxyListChecked\":false,\"note\":$(js "Couldn't list Proxy Configurations (HTTP $API_STATUS); check Proxy Configuration in the app instead")}"
       fi;;
-    401|403) die 2 key_rejected "Passport Cloud rejected the API key in $ONB/api-key.env ($API_STATUS). Create a fresh key at $PASSPORT_APP_URL/me/api-keys and save it into the file again.";;
+    401|403) die 2 key_rejected "Passport Cloud rejected the API key in $ONB/api-key.env ($API_STATUS). Create a fresh key at $PASSPORT_APP_URL/me/api-keys, then run in your own terminal and paste it: $API_KEY_PASTE_CMD";;
     *) die 1 api_error "GET /public/v1/me returned $API_STATUS. $(api_err)";;
   esac
 }
@@ -481,7 +485,7 @@ proxy_start() {
   fi
   case $cloud in
     '"healthy"'|unknown) ;;
-    null) die 2 proxy_not_found "Passport Cloud has no Proxy Configuration with the PASSPORT_PROXY_ID in $f. Copy the ID again from $PASSPORT_APP_URL/access-proxies." "$logs";;
+    null) die 2 proxy_not_found "Passport Cloud has no Proxy Configuration with the PASSPORT_PROXY_ID in $f. Copy its two lines again from $PASSPORT_APP_URL/access-proxies and save them with: $ENROLL_PASTE_CMD" "$logs";;
     '"setup_expired"') die 2 proxy_setup_expired "The enrollment token expired or was revoked. Create a new one on the Proxy Configuration page ($PASSPORT_APP_URL/access-proxies) and save it again with: $ENROLL_PASTE_CMD" "$logs";;
     '"disabled"') die 2 proxy_disabled "This Proxy Configuration is disabled in the app. Enable it at $PASSPORT_APP_URL/access-proxies, then rerun." "$logs";;
     *) die 2 proxy_not_healthy "Passport Cloud reports the Proxy as $cloud after 90 s. Its last log lines are in error.logs." "$logs";;
@@ -673,7 +677,7 @@ passport-onboard — agent-side helper for the passport-setup skill (the user ne
   doctor               machine check
   vault up             start the Secret Vault (HashiCorp) (persistent, unlocks itself), seed the demo secret
   vault check <path>   does secret/<path> exist with a key named value (never prints it)
-  proxy prepare        create the Proxy's keys and the two files the user fills in
+  proxy prepare        create the Proxy's keys and the two files the user's save commands fill in
   key check            check the API key: team admin, team ID, existing Proxy Configuration
   proxy start          start the Proxy from proxy.env and wait until it registers
   cli check            is the Passport CLI signed in

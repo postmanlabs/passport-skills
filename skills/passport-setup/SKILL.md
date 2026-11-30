@@ -21,8 +21,8 @@ is in `references/stages.md`; follow it in order.
 
 ## Rules
 
-1. **Secrets never go through the chat.** The user pastes them into the files
-   or the Secret Vault (HashiCorp) UI the stages name. If a secret lands in the chat
+1. **Secrets never go through the chat.** The user saves them with the
+   terminal commands the stages give, or in the Secret Vault (HashiCorp) UI. If a secret lands in the chat
    anyway, tell the user to revoke it and make a new one.
 2. **Never read `~/.passport/passportrc`.**
    It holds live CLI tokens. Never print the contents of the files in
@@ -96,7 +96,7 @@ who'd rather do it by hand.
 | Check prerequisites | agent; the user approves installs | `doctor` |
 | Sign in to the app | user, in the browser | `mark account` |
 | Start the Secret Vault | agent | `vault up` |
-| Deploy the Proxy | user fills two files, agent starts it | `proxy prepare`, `key check`, `proxy start` |
+| Deploy the Proxy | user saves a key and the Proxy's two lines from their terminal, agent starts it | `proxy prepare`, `key check`, `proxy start` |
 | Authenticate the CLI | agent runs `passport login`, user approves | `cli check` |
 | Verify secret resolution with a sample API | agent, after the user OKs the plan | `demo plan`, `demo apply`, `demo verify` |
 | Walk through what was created | user, in the app | `mark tour` |

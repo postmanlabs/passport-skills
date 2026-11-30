@@ -70,13 +70,14 @@ Run `passport-onboard vault up`. Report the container, the Secret Vault (HashiCo
 ## 6. Deploy the Proxy — user and agent
 
 1. Run `passport-onboard proxy prepare`, then say: **"I made two private keys
-   for the Proxy and two files for you, in `~/.passport/onboarding/`:**
+   for the Proxy and two files, in `~/.passport/onboarding/`:**
 
    - **`keys/ca.pem` signs the client certificate that tells the Proxy who you
      are.**
    - **`keys/ref.pem` decrypts your Secret References. Passport Cloud encrypts
      them for this Proxy only.**
-   - **`api-key.env` holds a temporary setup key. You add it next.**
+   - **`api-key.env` holds a temporary setup key. You save it next, with a
+     command I give you.**
    - **`proxy.env` holds the Proxy's settings. I filled in all but two: the
      Proxy's ID and enrollment token, which you save soon. Read it to see
      how your Proxy is configured.**
