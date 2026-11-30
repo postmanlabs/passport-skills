@@ -26,6 +26,7 @@ don't retry silently. What has been tested is in `verification.md`.
 | `image_pull` | The Proxy image couldn't be downloaded | See **Proxy image**. |
 | `proxy_run` | `docker run` failed for the Proxy | Ports 8443/8081 (and 443/80 with the `.localhost` names) must be free: `doctor`. |
 | `proxy_crashed` | The Proxy exited or keeps restarting; the script stopped it | Read `error.logs`: the Proxy names the setting or key at fault. Fix it, then rerun `proxy start`. Keys that don't match what Passport Cloud holds: **Proxy keys lost**. |
+| `proxy_env_duplicate` | `proxy.env` has `PASSPORT_PROXY_ID` or `PASSPORT_PROXY_TOKEN` twice: the user pasted the app's two lines next to the empty ones, not over them | The user deletes the empty line of each pair and saves. |
 | `proxy_not_found` | No Proxy Configuration in the team has the `PASSPORT_PROXY_ID` in `proxy.env` | The user copies the Proxy ID again from the app. |
 | `proxy_setup_expired` | The enrollment token expired or was revoked before the Proxy registered | The user makes a new token on the Proxy Configuration page (`<app>/access-proxies`) and pastes it into `proxy.env`; rerun `proxy start`. |
 | `proxy_disabled` | The Proxy Configuration is disabled in the app | The user enables it, then rerun `proxy start`. |

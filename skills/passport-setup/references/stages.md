@@ -95,11 +95,14 @@ Run `passport-onboard vault up`. Report the container, the Secret Vault (HashiCo
    API, you'll move a new key into the Secret Vault (HashiCorp) and revoke this one."**
 4. The Proxy Configuration. Say: **"In the Passport app, open Proxy
    Configuration (`<PASSPORT_APP_URL>/access-proxies`) and create one; pick
-   any name. Copy its Proxy ID and enrollment token into
-   `~/.passport/onboarding/proxy.env`, after
-   `PASSPORT_PROXY_ID=` and `PASSPORT_PROXY_TOKEN=`. Everything else in that
-   file is already filled in; read it to see how your Proxy is configured."**
-   Open the file for them.
+   any name. The app shows two lines, `PASSPORT_PROXY_ID=…` and
+   `PASSPORT_PROXY_TOKEN=…`. Copy them with the copy button. In
+   `~/.passport/onboarding/proxy.env`, replace the two empty lines under
+   *YOU FILL IN* with them, and save. Everything else in that file is already
+   filled in; read it to see how your Proxy is configured."**
+   Open the file for them. If the app shows only the enrollment token, tell
+   them to paste it after `PASSPORT_PROXY_TOKEN=`, and the Proxy ID (in the
+   Proxy Configuration list) after `PASSPORT_PROXY_ID=`.
 5. When they say done: `passport-onboard proxy start`. It waits up to 90 s for
    Passport Cloud to report the Proxy Healthy. Report `data.proxyUrl`. If
    `data.cloudStatus` is null, Passport Cloud couldn't be asked: read
