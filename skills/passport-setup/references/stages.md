@@ -185,9 +185,9 @@ Run `passport-onboard vault up`. Report the container, the Secret Vault (HashiCo
    ```
 
    Right below it, on macOS (`data.os` is `Darwin`): **"After we're done here,
-   quit your terminal app fully (⌘Q) and open it again, once. From then on,
-   every new terminal works with Passport on its own. Only terminals that were
-   already open need this."** On Linux: **"Add the same line to the end of your
+   quit your terminal app fully (⌘Q) and open it again, once. Until then, a
+   new tab needs this line too. After that, every new terminal works with
+   Passport on its own."** On Linux: **"Add the same line to the end of your
    `~/.bashrc` or `~/.zshrc`, so new terminals get it too."**
 
    If the line prints that the daemon isn't running, they run
@@ -250,7 +250,8 @@ After each option, show the menu again with what's left.
    it with a pointer."**
 2. `passport-onboard handson plan`. Show the plan as a table, as in the
    sample API stage: the secret `secret/passport/api-key` in the Secret Vault
-   (HashiCorp), then the five objects. Say the Access Request is for 90 days,
+   (HashiCorp), then the five objects, then a last row: `api-key.env` is
+   deleted once the call with the pointer works. Say the Access Request is for 90 days,
    the longest there is, because this grant keeps your access to the
    Passport API working. Menu, header "Secure key": **"Create these"** /
    **"Not now"**.

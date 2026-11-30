@@ -567,6 +567,8 @@ call_verify() { # the agent's own call through the Proxy: tells a Proxy problem 
   via_proxy GET "https://$PASSPORT_DEMO_API_HOST/" "" "x-demo-api-key: {{vault:$ref}}"
   [ -n "$CLI_REAUTH" ] && die 2 cli_signed_out "The Passport CLI's sign-in expired. Run passport login in your own terminal tab."
   st=$(jq -r '.status // empty' "$API_BODY" 2>/dev/null); key=$(jq -r '.key // empty' "$API_BODY" 2>/dev/null); len=$(jq -r '.key_length // empty' "$API_BODY" 2>/dev/null)
+  # This call lands in the audit log too: move the baseline, so call check still waits for the user's own.
+  sleep 2; sset '.call.seen = ($v | tonumber)' "$(audit_events "$ref" | wc -l | tr -d ' ')"
   if [ "$st" = authenticated ] && [ "$len" = 19 ]; then
     emit "{\"pass\":true,\"http\":$(js "$API_STATUS"),\"pointer\":$(js "$ref"),\"keyReceived\":$(js "$key"),\"keyLength\":$len}"
   else
