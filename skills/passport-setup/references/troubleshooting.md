@@ -34,11 +34,13 @@ don't retry silently. What has been tested is in `verification.md`.
 | `proxy_not_healthy` | After 90 s Passport Cloud still reports `not_connected` (never registered) or `unreachable` (no heartbeat for 3 minutes); the Proxy keeps retrying | Read `error.logs` for the reason (token refused, wrong Proxy ID, clock, network). Fix it, then rerun `proxy start`. |
 | `refresh_failed` | `passport refresh` failed | `passport login` again. |
 | `cli_signed_out` | The CLI's sign-in expired mid-call (`WORKOS_REAUTH_REQUIRED`) | `passport login`, then rerun the step. |
-| `demo_first`, `verify_first`, `plan_first`, `secure_first`, `rotate_first` | A step ran out of order | Run the step the hint names. |
-| `call_failed` | The user's call reached the Proxy, but the demo API didn't answer 200 | See **The user's call**. |
+| `demo_first`, `verify_first`, `plan_first`, `apply_first`, `secure_first`, `rotate_first` | A step ran out of order | Run the step the hint names. |
+| `bad_input` | `own plan` or `vault store-cmd` got a value it can't use | Fix the value the hint names and run it again. |
+| `call_failed` | The user's call reached the Proxy, but the API didn't accept it (the demo API: anything but 200; their own API: 4xx/5xx) | See **The user's call**. For their own API, a 401/403 means the stored key is wrong or the header needs a scheme: `own plan … --scheme Bearer`, then `own apply`. |
 | `key_not_in_file` | Securing the key: it's in neither `api-key.env` nor the Secret Vault (HashiCorp) | The user creates a key and saves it with the command in `error.hint`; rerun `handson apply`. |
 | `vault_write` | Writing the key into the Secret Vault (HashiCorp) failed | `vault up`, then rerun the step. |
-| `same_key` | Rotating: the saved key is the one already in the Secret Vault | The user creates a new key in the app and saves that one. |
+| `same_key` | Rotating: the key the user stored is the one the Secret Vault already had | The user creates a new key in the app and runs the command in the hint again. |
+| `saved: false` (`own apply`, `handson rotate check`) | The user's store command hasn't written the key to the Secret Vault yet: not run, nothing pasted, or the Secret Vault was stopped | Give `data.saveCmd` again; `Nothing saved.` means the paste was empty. |
 | `rotate_failed` | After rotating, the pointer call still fails after the Proxy's 60 s secret cache | The new key may be wrong or revoked: rotate again with a fresh key. |
 | `grant_missing` | Approved, but the Access Grant isn't visible yet | Wait a minute; rerun `demo apply` (or `handson apply`). |
 | `no_pointer` | The client certificate has no pointer for the Endpoint, even after `passport refresh`: no active Access Grant covers it yet | Check the Access Grant in the app (pending, expired, or on another Resource Group), then rerun. |
@@ -62,13 +64,19 @@ don't retry silently. What has been tested is in `verification.md`.
 
 ## The user's call
 
+The sample call in the welcome, before setup, answering
+`{"status":"rejected",…}`: the command was changed on the way, most often by a
+paste that lost or curled a quote. Its `key` shows what arrived. Copy it again
+from the welcome and paste it as one line.
+
 The user runs the after command in their own tab; you can't see it. Ask what
 it printed.
 
 | They saw | Cause / fix |
 |---|---|
 | `{"status":"rejected","key":"{{vau…"` | The call went straight to the API, past the Proxy: that tab has no `HTTPS_PROXY`. Run `eval "$(passport daemon shellenv)"` in it, then the call again. |
-| `Passport daemon is not running` from the `eval` line | `passport daemon start` (Linux needs it after every reboot), then the `eval` line again. |
+| `Passport daemon is not running` from the `eval` line | `passport daemon start --skip-vpn-check` (Linux needs it after every reboot), then the `eval` line again. |
+| `cannot reach https://(unknown — run setup first)/knockknock` from `passport daemon start` | Not a setup problem: CLI 0.9.6's pre-start check calls the wrong address for a Proxy on this machine. Run `passport daemon start --skip-vpn-check`. |
 | `curl: (35)` or `curl: (60)`, a certificate or TLS error, such as `block type is not 01` | curl doesn't trust the Proxy's certificate for the API. Most often the machine already trusts another Passport Proxy's CA with the same name, `passport-proxy`, and curl picks the wrong one. Fix for this call: add `--cacert ~/.passport/ca.pem` to the command. To fix it for good, remove the old Passport CAs from the system trust store. |
 | `curl: (56)` or `502` | The daemon reached the Proxy and failed. `call verify` tells whether the Proxy works; then **Calls through the Proxy**. |
 | The right answer, but `call check` doesn't see it | The call went through another Proxy, such as one a team admin set up on this machine before. `passport whoami` names the Proxy the CLI uses. |

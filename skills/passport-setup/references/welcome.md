@@ -2,8 +2,16 @@
 
 Show the text below to the user as written, in one message, before running
 anything except `passport-onboard status`. Fill `<PASSPORT_DEMO_API_HOST>`
-from `references/urls.env`. Then ask the setup-type question (`stages.md`,
-Choose your setup).
+from `references/urls.env`, `<version>` from `status`'s `data.skillVersion`,
+and `<update command>` for the agent you run in:
+
+| Agent | Update command |
+|---|---|
+| Claude Code | `/plugin marketplace update passport-skills`, then `/plugin update passport@passport-skills` |
+| Codex | `codex plugin marketplace update postmanlabs/passport-skills`, then start a new session |
+| Anything else | `npx skills add postmanlabs/passport-skills` |
+
+Then ask the setup-type question (`stages.md`, Choose your setup).
 
 ---
 
@@ -24,14 +32,14 @@ safe to run. At the end, you run the same call with a pointer in place of the
 key.
 
 ```text
-┌─ YOUR MACHINE ───────────────────────────┐
+┌─ 🟦 YOUR MACHINE ────────────────────────┐
 │   You or your agent                      │
 │       │  request with {{vault:<id>}}     │
 │       ▼                                  │
 │   Passport CLI + its daemon              │
 └───────┼──────────────────────────────────┘
         │  sent with your client certificate
-┌───────┼─ YOUR NETWORK (VPC) ─────────────┐     ┌─ PASSPORT CLOUD ─────────┐
+┌───────┼─ 🟩 YOUR NETWORK (VPC) ──────────┐     ┌─ 🟨 PASSPORT CLOUD ──────┐
 │       ▼                                  │     │                          │
 │   Passport Proxy ◀─────────── rules ─────┼─────┤ who may use which secret │
 │       │      ▲                           │     │ on which API             │
@@ -43,8 +51,11 @@ key.
     Target API
 ```
 
-Here, the Proxy and the Secret Vault (HashiCorp Vault) run in Docker on this
-machine. In production, the Proxy runs in your own cluster.
+🟦 Your machine holds only pointers. 🟩 Your network is the only place the
+real key is used: the Proxy fetches it from the Secret Vault. 🟨 Passport
+Cloud holds the rules, never a secret. Here, the Proxy and the Secret Vault
+(HashiCorp Vault) run in Docker on this machine. In production, the Proxy
+runs in your own cluster.
 
 The steps:
 
@@ -57,6 +68,8 @@ The steps:
 - **Sign in and call it with a pointer**: you sign in to the Passport CLI in
   your tab, then run the same call with a pointer.
 
-After that, you can explore in the app, and protect your Passport API key the
-same way. You can stop after any step and pick up later by saying "set up
-passport" again.
+After that, you can explore in the app, secure one of your own APIs, or
+protect your Passport API key the same way. You can stop after any step and
+pick up later by saying "set up passport" again.
+
+*passport-setup <version>. To update: <update command>.*

@@ -17,6 +17,7 @@ VAULT_C=$P-vault PROXY_C=$P-proxy NET=$P-net VOL=$P-vault-data
 LABEL=com.postman.passport-onboarding
 STATE=$ONB/state.json
 API_BODY=$ONB/.api-body
+trap 'rm -f "$API_BODY" "$API_BODY.status"' EXIT   # the last API reply: needed only while the command runs
 API_STATUS=000 PROXY_ERR='' CLI_REAUTH=''
 SAMPLE_KEY=sdfdsfdsfsdfdfsdfds
 DEMO_NS=passport-proxy-local-e2e
@@ -75,12 +76,18 @@ env_set() { # file key value — replaces the KEY= line, keeps comments and ever
     && chmod 600 "$tmp" && mv "$tmp" "$1"
 }
 # The commands the user runs in their own terminal to save a secret without showing it (stages.md,
-# Deploy the Proxy). Hints repeat them, so a rerun never needs the stage copy.
-API_KEY_PASTE_CMD="(umask 077; read -rs k && printf 'PASSPORT_API_KEY=%s\\n' \"\$k\" > ~/.passport/onboarding/api-key.env && echo Saved.)"
-# The second writes the app's two lines to proxy-enrollment.env, as it
-
-# can't edit proxy.env in place with shell built-ins alone. Move them into proxy.env, then delete it.
-ENROLL_PASTE_CMD="(umask 077; read -rs a && read -rs b && printf '%s\\n%s\\n' \"\$a\" \"\$b\" > ~/.passport/onboarding/proxy-enrollment.env && echo Saved.)"
+# Deploy the Proxy). Each prints where to get the secret, then waits for the paste, so the user runs
+# it first and copies the secret once. printf, not read -p: zsh's read -p means a coprocess.
+# Hints repeat them, so a rerun never needs the stage copy.
+API_KEY_PASTE_CMD="(umask 077; printf 'Open $PASSPORT_APP_URL/me/api-keys, create an API key, copy it, and paste it here (it stays hidden): '; read -rs k; echo; [ -n \"\$k\" ] && printf 'PASSPORT_API_KEY=%s\\n' \"\$k\" > ~/.passport/onboarding/api-key.env && echo Saved. || echo 'Nothing saved. Run this again.')"
+# The second writes the app's two lines to proxy-enrollment.env, as it can't edit proxy.env in
+# place with shell built-ins alone. proxy start moves them into proxy.env, then deletes it.
+ENROLL_PASTE_CMD="(umask 077; printf 'Open $PASSPORT_APP_URL/access-proxies, create a Proxy Configuration, copy its two lines with the copy button, and paste them here (they stay hidden): '; read -rs a; read -rs b; echo; printf '%s\\n%s\\n' \"\$a\" \"\$b\" > ~/.passport/onboarding/proxy-enrollment.env && echo Saved.)"
+# A secret straight into the Secret Vault (HashiCorp), through its container: no vault CLI needed on
+# the machine, no file. The root token goes by name (-e VAULT_TOKEN), so it stays out of docker's argv.
+store_cmd() { # path-under-secret/ prompt (no single quotes)
+  printf "(printf '%s (it stays hidden): '; read -rs v; echo; [ -n \"\$v\" ] && printf %%s \"\$v\" | VAULT_TOKEN=\"\$(cat ~/.passport/onboarding/vault/root-token)\" docker exec -i -e VAULT_TOKEN %s vault kv put -mount=secret '%s' value=- >/dev/null && echo Saved. || echo 'Nothing saved. Run this again.')" "$2" "$VAULT_C" "$1"
+}
 merge_enrollment() {
   local s=$ONB/proxy-enrollment.env id tok
   [ -e "$s" ] || return 0
@@ -222,8 +229,8 @@ cmd_status() {
   if $line; then printf '%s\n' "$line_text"; return 0; fi
   # The optional extras after setup: where each stands, so a resumed session offers only what's left.
   local extras
-  extras="{\"keySecured\":$([ "$(sget .handson.verified)" = true ] && echo true || echo false),\"keyRotated\":$([ "$(sget .handson.rotated)" = true ] && echo true || echo false),\"setupKeyInFile\":$([ -n "$(env_get "$ONB/api-key.env" PASSPORT_API_KEY)" ] && echo true || echo false)}"
-  emit "{\"os\":$(js "$os"),\"done\":[${done_list}],\"next\":$(js "$next"),\"resume\":$([ "$n" -gt 0 ] && echo true || echo false),\"line\":$(js "$line_text"),\"extras\":$extras}"
+  extras="{\"ownApi\":$([ -n "$(sget .own.grant)" ] && echo true || echo false),\"keySecured\":$([ "$(sget .handson.verified)" = true ] && echo true || echo false),\"keyRotated\":$([ "$(sget .handson.rotated)" = true ] && echo true || echo false),\"setupKeyInFile\":$([ -n "$(env_get "$ONB/api-key.env" PASSPORT_API_KEY)" ] && echo true || echo false)}"
+  emit "{\"os\":$(js "$os"),\"done\":[${done_list}],\"next\":$(js "$next"),\"resume\":$([ "$n" -gt 0 ] && echo true || echo false),\"line\":$(js "$line_text"),\"extras\":$extras,\"skillVersion\":$(js "${PASSPORT_SKILLS_VERSION:-}")}"
 }
 live_ok() { # stage — reality wins over state.json for the parts that can break
   case $1 in
@@ -301,7 +308,11 @@ cmd_vault() {
   case ${1:-} in
     up) shift; vault_up "$@";;
     check) shift; vault_check "$@";;
-    *) die 1 usage "passport-onboard vault up | vault check <path>";;
+    store-cmd) # the command the user runs to put a secret at secret/<path>, without the vault CLI
+      local path=${2:-}; path=${path#secret/}; path=${path#data/}
+      printf '%s' "$path" | grep -Eq '^[A-Za-z0-9._/-]+$' || die 1 bad_input "Give the path under secret/, like stripe/api-key"
+      emit "{\"path\":$(js "secret/$path"),\"saveCmd\":$(js "$(store_cmd "$path" "Paste the secret for $path")")}";;
+    *) die 1 usage "passport-onboard vault up | vault check <path> | vault store-cmd <path>";;
   esac
 }
 vault_up() {
@@ -398,7 +409,7 @@ proxy_prepare() {
   grep -q '^PASSPORT_PROXY_CONSOLE_USER=' "$ONB/proxy.env" || env_set "$ONB/proxy.env" PASSPORT_PROXY_CONSOLE_USER admin
   grep -q '^PASSPORT_PROXY_CONSOLE_PASSWORD_HASH=' "$ONB/proxy.env" || env_set "$ONB/proxy.env" PASSPORT_PROXY_CONSOLE_PASSWORD_HASH "$(sed -n 's/^PASSPORT_PROXY_CONSOLE_PASSWORD_HASH=//p' "$SKILL_DIR/templates/proxy.env.tmpl")"
   [ -n "$(sget .teamId)" ] && env_set "$ONB/proxy.env" PASSPORT_PROXY_ALLOWED_TEAM_IDS "$(sget .teamId)"
-  emit "{\"apiKeyFile\":$(js "$ONB/api-key.env"),\"proxyEnvFile\":$(js "$ONB/proxy.env"),\"proxyUrl\":$(js "$PUB_URL"),\"apiKeyFilled\":$([ -n "$(env_get "$ONB/api-key.env" PASSPORT_API_KEY)" ] && echo true || echo false),\"proxyIdFilled\":$([ -n "$(env_get "$ONB/proxy.env" PASSPORT_PROXY_ID)" ] && echo true || echo false),\"proxyTokenFilled\":$([ -n "$(env_get "$ONB/proxy.env" PASSPORT_PROXY_TOKEN)" ] && echo true || echo false)}"
+  emit "{\"apiKeyFile\":$(js "$ONB/api-key.env"),\"proxyEnvFile\":$(js "$ONB/proxy.env"),\"proxyUrl\":$(js "$PUB_URL"),\"apiKeyFilled\":$([ -n "$(env_get "$ONB/api-key.env" PASSPORT_API_KEY)" ] && echo true || echo false),\"proxyIdFilled\":$([ -n "$(env_get "$ONB/proxy.env" PASSPORT_PROXY_ID)" ] && echo true || echo false),\"proxyTokenFilled\":$([ -n "$(env_get "$ONB/proxy.env" PASSPORT_PROXY_TOKEN)" ] && echo true || echo false),\"saveKeyCmd\":$(js "$API_KEY_PASTE_CMD"),\"saveProxyCmd\":$(js "$ENROLL_PASTE_CMD")}"
 }
 
 cmd_key() {
@@ -657,9 +668,9 @@ cmd_handson() {
     apply) handson_apply;;
     check) handson_check;;
     verify) handson_verify;;
-    rotate) handson_rotate;;
+    rotate) handson_rotate "${2:-}";;
     finish) handson_finish;;
-    *) die 1 usage "passport-onboard handson plan | apply | check | verify | rotate | finish";;
+    *) die 1 usage "passport-onboard handson plan | apply | check | verify | rotate plan | rotate check | finish";;
   esac
 }
 handson_apply() { # the setup key into the Secret Vault, then the objects that let the Proxy send it
@@ -735,26 +746,40 @@ handson_verify() { # the Passport API called through the Proxy with the pointer;
     die 1 handson_failed "The call through the Proxy didn't pass (HTTP $API_STATUS${PROXY_ERR:+, proxy error $PROXY_ERR}). $(api_err) See troubleshooting.md."
   fi
 }
-handson_rotate() { # the user saved a new key into api-key.env: it replaces the old one in the Secret Vault
+# Rotation never touches a file: the user writes the new key straight into the Secret Vault
+# (HashiCorp) as a new version of the same secret, and the pointer stays the same.
+ROTATE_PROMPT="Open $PASSPORT_APP_URL/me/api-keys, create a new API key, copy it, and paste it here"
+handson_rotate() { # plan: remember the current version, hand over the command · check: a new version arrived
   need docker passport
-  local key old ver ref
+  local old ver cur ref cmd
   [ "$(sget .handson.verified)" = true ] || die 3 verify_first "Run: passport-onboard handson verify"
-  key=$(env_get "$ONB/api-key.env" PASSPORT_API_KEY)
-  [ -n "$key" ] || die 2 key_empty "Create a new API key at $PASSPORT_APP_URL/me/api-keys, then run in your own terminal and paste it: $API_KEY_PASTE_CMD"
-  old=$(vault_value "$HANDSON_PATH"); ver=$(vault_version "$HANDSON_PATH")
-  [ -n "$old" ] && [ -n "$ver" ] || die 3 secure_first "The Secret Vault (HashiCorp) has no key at secret/$HANDSON_PATH. Run: passport-onboard handson apply"
-  [ "$key" != "$old" ] || { rm -f "$ONB/api-key.env"; die 2 same_key "That's the key already in the Secret Vault (HashiCorp). Create a new one at $PASSPORT_APP_URL/me/api-keys, then save it again: $API_KEY_PASTE_CMD"; }
-  printf '%s' "$key" | vexec_in kv put "secret/$HANDSON_PATH" value=- >/dev/null || die 1 vault_write "Couldn't store the new key in the Secret Vault (HashiCorp)"
-  rm -f "$ONB/api-key.env"
-  sset '.handson.oldVersion = ($v | tonumber)' "$ver"
-  ref=$(pointer "$HANDSON_EP" "$HANDSON_SECRET")
-  emit "{\"vault\":$(js "secret/$HANDSON_PATH"),\"newVersion\":$((ver + 1)),\"pointer\":$(js "$ref"),\"samePointer\":$([ "$ref" = "$(sget .handson.pointer)" ] && echo true || echo false),\"userCall\":$(js "$(user_api_call "$ref")")}" \
-    user "Revoke the old key in the app ($PASSPORT_APP_URL/me/api-keys), then tell me" "passport-onboard handson finish"
+  vault_ok || die 3 vault_down "The Secret Vault (HashiCorp) isn't running. Run: passport-onboard vault up"
+  cmd=$(store_cmd "$HANDSON_PATH" "$ROTATE_PROMPT")
+  case ${1:-} in
+    plan)
+      ver=$(vault_version "$HANDSON_PATH")
+      [ -n "$ver" ] || die 3 secure_first "The Secret Vault (HashiCorp) has no key at secret/$HANDSON_PATH. Run: passport-onboard handson apply"
+      sset '.handson.oldVersion = ($v | tonumber)' "$ver"
+      emit "{\"vault\":$(js "secret/$HANDSON_PATH"),\"version\":$ver,\"saveCmd\":$(js "$cmd")}" user "Run the command in your own terminal tab and paste the new key" "passport-onboard handson rotate check";;
+    check)
+      ver=$(sget .handson.oldVersion); [ -n "$ver" ] || die 3 plan_first "Run: passport-onboard handson rotate plan"
+      cur=$(vault_version "$HANDSON_PATH")
+      [ -n "$cur" ] && [ "$cur" -gt "$ver" ] || { emit "{\"saved\":false,\"saveCmd\":$(js "$cmd")}" user "No new key in the Secret Vault (HashiCorp) yet. Run this in your own terminal tab: $cmd" "passport-onboard handson rotate check"; exit 2; }
+      old=$(vault_value "$HANDSON_PATH" "$ver")
+      if [ -n "$old" ] && [ "$old" = "$(vault_value "$HANDSON_PATH")" ]; then
+        sset '.handson.oldVersion = ($v | tonumber)' "$cur"   # the same key again: that version is the one to compare with now
+        die 2 same_key "That's the key the Secret Vault (HashiCorp) already had. Create a new one at $PASSPORT_APP_URL/me/api-keys, then run this again: $cmd"
+      fi
+      ref=$(pointer "$HANDSON_EP" "$HANDSON_SECRET")
+      emit "{\"vault\":$(js "secret/$HANDSON_PATH"),\"newVersion\":$cur,\"pointer\":$(js "$ref"),\"samePointer\":$([ "$ref" = "$(sget .handson.pointer)" ] && echo true || echo false),\"userCall\":$(js "$(user_api_call "$ref")")}" \
+        user "Revoke the old key in the app ($PASSPORT_APP_URL/me/api-keys), then tell me" "passport-onboard handson finish";;
+    *) die 1 usage "passport-onboard handson rotate plan | handson rotate check";;
+  esac
 }
 handson_finish() { # the old key is revoked, and the same pointer still works, now with the new key
   need docker passport
   local ver old code ref i
-  ver=$(sget .handson.oldVersion); [ -n "$ver" ] || die 3 rotate_first "Run: passport-onboard handson rotate"
+  ver=$(sget .handson.oldVersion); [ -n "$ver" ] || die 3 rotate_first "Run: passport-onboard handson rotate plan, then handson rotate check"
   old=$(vault_value "$HANDSON_PATH" "$ver")
   if [ -n "$old" ]; then
     code=$(printf 'header = "Authorization: Bearer %s"\n' "$old" | curl -sS -m 30 --config - -o /dev/null -w '%{http_code}' "$PASSPORT_API_URL/public/v1/namespaces")
@@ -775,6 +800,81 @@ handson_finish() { # the old key is revoked, and the same pointer still works, n
   emit "{\"pass\":true,\"oldKeyRevoked\":true,\"pointer\":$(js "$ref"),\"samePointer\":$([ "$ref" = "$(sget .handson.pointer)" ] && echo true || echo false),\"userCall\":$(js "$(user_api_call "$ref")"),\"console\":$(console_view "$ref")}"
 }
 
+# ---------- optional: secure one of the user's own APIs ----------
+# One API at a time, under .own in state. Its Namespace isn't the demo one, so the app's setup page
+# ticks off "Add your own API". The key goes straight into the Secret Vault (HashiCorp) with store_cmd.
+cmd_own() {
+  STAGE=own
+  need curl jq; state_init
+  case ${1:-} in
+    plan) shift; own_plan "$@";;
+    apply) own_apply;;
+    check) own_check;;
+    *) die 1 usage "passport-onboard own plan --name N --host H --method M --path P --header H [--scheme S] | own apply | own check";;
+  esac
+}
+own_get() { jq -r ".own.input.$1 // empty" "$STATE" 2>/dev/null; }
+own_store_cmd() { store_cmd "$(own_get vaultPath)" "Paste the key for $(own_get name)"; }
+own_plan() {
+  local name='' host='' method=GET path='' header='' scheme='' vp
+  while [ $# -gt 0 ]; do
+    case $1 in
+      --name) name=${2:-};; --host) host=${2:-};; --method) method=${2:-};; --path) path=${2:-};;
+      --header) header=${2:-};; --scheme) scheme=${2:-};;
+      *) die 1 usage "Unknown option $1";;
+    esac
+    shift 2 || die 1 usage "$1 needs a value"
+  done
+  method=$(printf '%s' "$method" | tr '[:lower:]' '[:upper:]')
+  printf '%s' "$name" | grep -Eq '^[a-z0-9][a-z0-9-]{1,40}$' || die 1 bad_input "--name: lowercase letters, digits and dashes, like stripe"
+  case $name in passport-proxy-*-e2e|"$HANDSON_NS") die 1 bad_input "--name $name is taken by the setup itself; pick the API's own name";; esac
+  printf '%s' "$host" | grep -Eq '^[A-Za-z0-9.-]+(:[0-9]+)?$' || die 1 bad_input "--host: the API's host only, like api.stripe.com (no https://, no path)"
+  case $method in GET|POST|PUT|PATCH|DELETE|'*') ;; *) die 1 bad_input "--method: GET, POST, PUT, PATCH, DELETE or *";; esac
+  case $path in /*) ;; *) die 1 bad_input "--path: starts with /, like /v1/* (a trailing * matches everything below it)";; esac
+  printf '%s' "$header" | grep -Eq '^[A-Za-z0-9-]+$' || die 1 bad_input "--header: the header that carries the key, like Authorization or x-api-key"
+  vp="$name/api-key"
+  sset '.own = {input: ($v | fromjson)}' "$(jq -nc --arg n "$name" --arg h "$host" --arg m "$method" --arg p "$path" --arg hd "$header" --arg s "$scheme" --arg vp "$vp" \
+    '{name:$n,host:$h,method:$m,path:$p,header:$hd,scheme:$s,vaultPath:$vp}')"
+  emit "{\"vault\":{\"mount\":\"secret\",\"path\":$(js "$vp"),\"key\":\"value\"},\"objects\":[
+      {\"type\":\"Namespace\",\"name\":$(js "$name")},
+      {\"type\":\"Resource Group\",\"name\":$(js "$name API"),\"host\":$(js "$host")},
+      {\"type\":\"Secret Reference\",\"name\":$(js "$name-key"),\"vaultPath\":$(js "$vp")},
+      {\"type\":\"Endpoint\",\"method\":$(js "$method"),\"host\":$(js "$host"),\"path\":$(js "$path"),\"slot\":$(js "$header")},
+      {\"type\":\"Access Request\",\"durationDays\":30}],\"saveCmd\":$(js "$(own_store_cmd)")}" \
+    user "Run the command in your own terminal tab and paste the API's key" "passport-onboard own apply"
+}
+own_apply() {
+  need docker passport
+  local name vp m h p hd s ref
+  name=$(own_get name); [ -n "$name" ] || die 3 plan_first "Run: passport-onboard own plan …"
+  vp=$(own_get vaultPath) m=$(own_get method) h=$(own_get host) p=$(own_get path) hd=$(own_get header) s=$(own_get scheme)
+  vault_ok || die 3 vault_down "The Secret Vault (HashiCorp) isn't running. Run: passport-onboard vault up"
+  vexec kv get -format=json "secret/$vp" 2>/dev/null | jq -e '(.data.data.value // "") | length > 0' >/dev/null \
+    || { emit "{\"saved\":false,\"saveCmd\":$(js "$(own_store_cmd)")}" user "The key isn't in the Secret Vault (HashiCorp) yet. Run this in your own terminal tab: $(own_store_cmd)" "passport-onboard own apply"; exit 2; }
+  ensure_api own "$name" "$name API" "$name-key" "$vp" "$m" "$h" "$p" "$hd" resource_endpoint 30 "Added with the passport-setup skill"
+  passport refresh >/dev/null 2>&1 || die 1 refresh_failed "passport refresh failed. Is the CLI signed in? Run passport login in your own terminal tab."
+  ref=$(pointer "$m $h$p" "$name-key")
+  [ -n "$ref" ] || die 1 no_pointer "Your client certificate has no pointer for $m $h$p yet. Check the Access Grant is active in the app ($PASSPORT_APP_URL), then rerun."
+  sset '.own.pointer = $v' "$ref"
+  sset '.own.seen = ($v | tonumber)' "$(audit_events "$ref" | wc -l | tr -d ' ')"
+  emit "{\"objects\":[$OBJS],\"pointer\":$(js "$ref"),\"header\":$(js "$hd: ${s:+$s }{{vault:$ref}}"),\"shellenv\":$(js "$SHELLENV_CMD")}" \
+    user "Run your usual call with the header above in place of the key" "passport-onboard own check"
+}
+own_check() { # the user's own call with the pointer: did it reach the Proxy, and what did the API answer?
+  local ref seen n i ev st
+  ref=$(sget .own.pointer); [ -n "$ref" ] || die 3 apply_first "Run: passport-onboard own apply"
+  seen=$(sget .own.seen); seen=${seen:-0}
+  for i in 1 2 3 4 5; do n=$(audit_events "$ref" | wc -l | tr -d ' '); [ "$n" -gt "$seen" ] && break; sleep 1; done
+  [ "$n" -gt "$seen" ] || { emit "{\"seen\":false,\"pointer\":$(js "$ref")}" user "No call with your pointer reached the Proxy. Run the shellenv line in that tab first, then the call again. Its method, host and path must match the Endpoint." "passport-onboard own check"; exit 2; }
+  ev=$(audit_events "$ref" | tail -1); st=$(printf '%s' "$ev" | jq -r '.originStatus // empty')
+  sset '.own.seen = ($v | tonumber)' "$n"
+  case $st in
+    2??|3??) emit "{\"pass\":true,\"originStatus\":$st,\"pointer\":$(js "$ref"),\"console\":$(console_view "$ref")}";;
+    401|403) die 1 call_failed "Your call reached the Proxy with the real key, but the API refused it ($st). Check the key you saved, and whether the header needs a scheme such as Bearer (own plan --scheme)."; ;;
+    *) die 1 call_failed "Your call reached the Proxy, but the API answered ${st:-nothing}. See troubleshooting.md, 'The user's call'.";;
+  esac
+}
+
 usage() {
   cat <<EOF
 passport-onboard — agent-side helper for the passport-setup skill (the user never runs it)
@@ -783,13 +883,17 @@ passport-onboard — agent-side helper for the passport-setup skill (the user ne
   doctor               machine check
   vault up             start the Secret Vault (HashiCorp) (persistent, unlocks itself), seed the demo secret
   vault check <path>   does secret/<path> exist with a key named value (never prints it)
+  vault store-cmd <path>  the command the user runs to store a secret there (no vault CLI needed)
   proxy prepare        create the Proxy's keys and the two files the user's save commands fill in
   key check            check the API key: team admin, team ID, existing Proxy Configuration
   proxy start          start the Proxy from proxy.env and wait until it registers
   demo plan|apply      the sample API's objects, made with the setup key
   cli check            is the Passport CLI signed in, and its daemon running
   call plan|check|verify  the user's before/after calls; check reads the Proxy's audit log
-  handson plan|apply|check|verify|rotate|finish  optional: the setup key into the Secret Vault, then rotated
+  handson plan|apply|check|verify|rotate plan|rotate check|finish
+                       optional: the setup key into the Secret Vault, then rotated in it
+  own plan --name N --host H --method M --path P --header H [--scheme S] | own apply | own check
+                       optional: one of the user's own APIs, its key straight into the Secret Vault
 EOF
 }
 
@@ -804,6 +908,7 @@ case ${1:-} in
   call) shift; cmd_call "$@";;
   demo) shift; cmd_demo "$@";;
   handson) shift; cmd_handson "$@";;
+  own) shift; cmd_own "$@";;
   -h|--help|help|'') usage;;
   *) usage >&2; exit 1;;
 esac

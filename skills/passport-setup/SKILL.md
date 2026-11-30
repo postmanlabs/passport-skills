@@ -3,8 +3,9 @@ name: passport-setup
 description: >
   Set up Postman Passport for one developer on their own machine (macOS or Linux): a Passport Proxy
   and a Secret Vault (HashiCorp) in Docker, the Passport CLI signed in, and the user's own curl call to a
-  sample API made with a pointer in place of its key. Then, optionally, the user's Passport API key moved
-  into the Secret Vault (HashiCorp) and rotated without changing the pointer. Use when the user
+  sample API made with a pointer in place of its key. Then, optionally, one of the user's own APIs
+  secured the same way, and the user's Passport API key moved into the Secret Vault (HashiCorp) and
+  rotated without changing the pointer. Use when the user
   says "set up passport", "setup passport", "run Passport locally", "install the Passport proxy",
   or wants to stop putting API keys in .env files and doesn't have Passport running yet. Also use
   to resume or check an earlier Passport setup on this machine. Once Passport is set up, the
@@ -34,7 +35,8 @@ is in `references/stages.md`; follow it in order.
    deletes it in the app), not a Docker container without this skill's label,
    not a Passport object. The script reuses objects by name and deletes none.
 5. **Show the plan before creating anything,** and install a tool only after
-   the user says yes. Commands that need `sudo`, and the Passport CLI
+   the user says yes. A menu shows only its question: send the plan, or any
+   result a stage says to show, as a message before the menu. Commands that need `sudo`, and the Passport CLI
    installer, the user runs in their own terminal.
 6. **What the user types is always a real tool:** the Passport app, the
    Secret Vault (HashiCorp) UI, their editor, `passport`, `docker`, an installer. Never
@@ -76,12 +78,13 @@ paste raw JSON at the user. State lives in `~/.passport/onboarding/state.json`.
 | `status` / `status --line` | OS check, what's done (checked against Docker and the CLI), the progress line |
 | `mark <stage>` | Records a stage the user finished: `welcome`, `setup-type`, `account` |
 | `doctor` | Prerequisites check, with an install command for anything missing |
-| `vault up` · `vault check <path>` | Starts the Secret Vault (HashiCorp); checks a secret exists with the key `value` |
+| `vault up` · `vault check <path>` · `vault store-cmd <path>` | Starts the Secret Vault (HashiCorp); checks a secret exists with the key `value`; the command the user runs to store one |
 | `proxy prepare` · `key check` · `proxy start` | The Proxy's keys and files; the API key and team; start and registration |
 | `demo plan` · `demo apply` | The sample API's objects, made with the setup key |
 | `cli check` | Is the Passport CLI signed in, and its daemon running |
 | `call plan` · `call check` · `call verify` | The user's before and after calls; finds their call in the Proxy's audit log; your own call, to tell a Proxy problem from a terminal one |
-| `handson plan` · `apply` · `check` · `verify` · `rotate` · `finish` | Optional: the setup key into the Secret Vault and Passport's API registered; what's missing; the pointer call; the new key stored; the old one revoked |
+| `handson plan` · `apply` · `check` · `verify` · `rotate plan` · `rotate check` · `finish` | Optional: the setup key into the Secret Vault and Passport's API registered; what's missing; the pointer call; the new key's command and its arrival in the Secret Vault; the old one revoked |
+| `own plan --name … --host … --method … --path … --header …` · `own apply` · `own check` | Optional: one of the user's own APIs, its key stored straight into the Secret Vault, the objects, their call found in the audit log |
 
 ## Stages
 
@@ -101,9 +104,10 @@ who'd rather do it by hand.
 | Deploy the Proxy | user saves a key and the Proxy's two lines from their terminal, agent starts it | `proxy prepare`, `key check`, `proxy start` |
 | Register the sample API | agent, after the user OKs the plan | `demo plan`, `demo apply` |
 | Sign in and call it with a pointer | user, in their own tab: `passport login`, the `shellenv` line, the curl | `cli check`, `call plan`, `call check` |
-| What next (optional) | user picks: explore in the app, secure the Passport API key, done | `status` (`data.extras`) |
+| What next (optional) | user picks: explore the app, secure your own API, secure the Passport API key, done | `status` (`data.extras`) |
+| Secure your own API (optional) | user names the API and stores its key; agent makes the objects | `own plan`, `own apply`, `own check` |
 | Secure your Passport API key (optional) | agent, after the user OKs the plan | `handson plan`, `apply`, `verify` |
-| Rotate the key (optional) | user saves a new key and revokes the old one | `handson rotate`, `finish` |
+| Rotate the key (optional) | user stores a new key in the Secret Vault and revokes the old one | `handson rotate plan`, `rotate check`, `finish` |
 
 Coming back later: `status` reports `resume: true`; follow "Coming back" in
 `references/stages.md`.
@@ -126,4 +130,5 @@ Coming back later: `status` reports `resume: true`; follow "Coming back" in
   passport-public-api.
 - `references/urls.env`: every URL, image and version this skill uses.
 - `references/troubleshooting.md`: error codes and symptoms.
+- `references/banners.md`: the milestone banners.
 - `references/verification.md`: what has been tested, and when.

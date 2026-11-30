@@ -4,7 +4,8 @@ This repository is the **Postman Passport** skills, shipped as one `passport` pl
 each self-contained in its own folder under `skills/`:
 - `skills/passport-setup/` — set up Passport on this machine (a Proxy and a Secret Vault (HashiCorp) in Docker,
   macOS and Linux), the user calls a sample API with a pointer in place of its key; then, optionally,
-  their Passport API key moves into the Secret Vault and is rotated.
+  one of their own APIs is secured the same way, and their Passport API key moves into the Secret
+  Vault and is rotated.
 - `skills/passport-public-api/` — once Passport is set up, register APIs and manage credentials (Secret
   References, bindings, access requests) through the Passport public API.
 

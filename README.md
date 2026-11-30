@@ -10,7 +10,7 @@ One `passport` plugin, two skills:
 
 | Skill | Use it to | Starts when |
 |---|---|---|
-| [`passport-setup`](skills/passport-setup/SKILL.md) | Set up a Passport Proxy and a Secret Vault (HashiCorp) in Docker on your machine, then call a sample API with a pointer in place of its key; optionally, move your Passport API key into the vault and rotate it | you say **`setup passport`** |
+| [`passport-setup`](skills/passport-setup/SKILL.md) | Set up a Passport Proxy and a Secret Vault (HashiCorp) in Docker on your machine, then call a sample API with a pointer in place of its key; optionally, secure one of your own APIs the same way, and move your Passport API key into the vault and rotate it | you say **`setup passport`** |
 | [`passport-public-api`](skills/passport-public-api/SKILL.md) | Register APIs and manage credentials (Secret References, bindings, access requests) through the Passport public API | a task needs an API credential instead of a `.env` file |
 
 `passport-public-api` assumes Passport is already set up; if it isn't, it points back to `passport-setup`.
@@ -31,7 +31,7 @@ If your Claude Code doesn't recognise `--marketplace`, use
 `/plugin install passport@passport-skills`.
 
 **Already have it installed?** Marketplace manifests are cached, so refresh before updating:
-`/plugin marketplace update postmanlabs/passport-skills`, then `/plugin update passport` (Codex:
+`/plugin marketplace update passport-skills`, then `/plugin update passport@passport-skills` (Codex:
 `codex plugin marketplace update postmanlabs/passport-skills`; `npx skills add` re-run pulls the
 latest). 0.4.0 replaces the old step-by-step guides and drops the AWS path. 0.5.0 ends setup with
 your own curl call made with a pointer, needs Passport CLI 0.9.6, and makes securing your Passport

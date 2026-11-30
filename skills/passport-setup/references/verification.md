@@ -3,12 +3,41 @@
 The single record of what was run, where and when. Static reading of source is
 marked as such; it isn't a test.
 
+## Run (2026-12-01, plugin 0.5.0 before release, Linux)
+
+A Debian 12 container with Docker inside, Claude Code, CLI 0.9.6 from the
+production installer, production Passport Cloud, a new signup. Passed: the
+CLI install, signup, both save commands (the two Proxy lines pasted at once),
+`proxy start` (Healthy), `demo apply`, `passport login`, the `eval` line, the
+user's curl with a pointer (`call check` found it, origin 200),
+`handson apply` and `verify` (200, `api-key.env` deleted). Found and fixed
+afterwards:
+
+- `passport daemon start` on Linux fails with
+  `cannot reach https://(unknown — run setup first)/knockknock`. The CLI's
+  check ignores the saved `http://localhost:8081`. The skill now gives
+  `--skip-vpn-check`; the CLI fix is separate.
+- The agent went straight from a script call to a menu three times (the
+  sample API's plan, the pointer call's result, the secured key's result).
+  The rule and the stage copy now put those in a message first.
+- The app's `vault kv put` command needs the `vault` CLI, which this setup
+  doesn't install, and its `read -p` fails in zsh. The skill now gives a
+  `docker exec` command (`vault store-cmd`).
+- `.api-body` was left in `~/.passport/onboarding/`; it's now deleted when
+  each command ends.
+
+Then, on macOS and in that container: the new save commands (they print where
+to get the secret, then wait) in bash and zsh through a pseudo-terminal that
+reads output as a terminal does: nothing echoed, `Saved.`, and
+`Nothing saved.` on an empty paste; the `docker exec` store command writing a
+new version into `passport-vault`; shellcheck 0.10.0; the CI smoke test.
+Not run yet: `own plan/apply/check`, `handson rotate plan/check` and `finish`
+against Passport Cloud.
+
 ## Not yet run end to end (2026-12-01, plugin 0.5.0)
 
-The reordered flow (sample API registered before `passport login`; the user's
-own before and after curl; `call plan/check/verify`) and the optional
-secure-and-rotate path (`handson apply`, `verify`, `rotate`, `finish`) have
-not run against Passport Cloud yet. Checked so far, on macOS: the script's
+The optional rotate path (`handson rotate`, `finish`) has not run against
+Passport Cloud yet. Checked earlier, on macOS: the script's
 syntax and the CI smoke test; `vault kv put … value=-` reading the value from
 stdin and keeping the old version (Vault 2.1.2, dev mode); the demo API's
 answers to the sample key and to an unswapped pointer; Apple's
