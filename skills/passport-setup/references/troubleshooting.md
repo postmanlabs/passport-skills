@@ -17,7 +17,7 @@ don't retry silently. What has been tested is in `verification.md`.
 | `vault_down`, `vault_first` | A later step needs the Secret Vault (HashiCorp) running | `vault up`. |
 | `keygen` | openssl couldn't create the Proxy's keys | Check `openssl version`; rerun `proxy prepare`. |
 | `prepare_first` | The files the user fills in don't exist yet | `proxy prepare`. |
-| `key_empty` | `PASSPORT_API_KEY` in `api-key.env` is blank | The user pastes the key and saves the file. |
+| `key_empty` | `PASSPORT_API_KEY` in `api-key.env` is blank: the user pressed Enter before pasting, or the clipboard was empty | The user copies the key again and reruns the command from the Proxy stage (step 2). |
 | `key_rejected` | Passport Cloud refused the API key (401/403) | The user creates a new key at `<app>/me/api-keys` and pastes it. |
 | `not_admin` | The key belongs to a team member | The user creates the key as a team admin, or signs up fresh with a new team. |
 | `other_proxy_configuration` | The team already has a Proxy Configuration that isn't the one in `proxy.env` | The user deletes it in the app. The skill never deletes it. |

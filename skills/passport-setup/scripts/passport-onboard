@@ -409,7 +409,7 @@ key_check() {
       else
         emit "{\"teamId\":$(js "$team"),\"admin\":true,\"proxyListChecked\":false,\"note\":$(js "Couldn't list Proxy Configurations (HTTP $API_STATUS); check Proxy Configuration in the app instead")}"
       fi;;
-    401|403) die 2 key_rejected "Passport Cloud rejected the API key in $ONB/api-key.env ($API_STATUS). Paste a fresh key from $PASSPORT_APP_URL/me/api-keys.";;
+    401|403) die 2 key_rejected "Passport Cloud rejected the API key in $ONB/api-key.env ($API_STATUS). Create a fresh key at $PASSPORT_APP_URL/me/api-keys and save it into the file again.";;
     *) die 1 api_error "GET /public/v1/me returned $API_STATUS. $(api_err)";;
   esac
 }

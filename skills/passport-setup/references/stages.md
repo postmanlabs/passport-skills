@@ -76,16 +76,26 @@ Run `passport-onboard vault up`. Report the container, the Secret Vault (HashiCo
      are.**
    - **`keys/ref.pem` decrypts your Secret References. Passport Cloud encrypts
      them for this Proxy only.**
-   - **`api-key.env` holds a temporary setup key. You paste it next.**
+   - **`api-key.env` holds a temporary setup key. You add it next.**
    - **`proxy.env` holds the Proxy's settings. You add two values to it soon;
      I filled in the rest.**
 
    **You never edit the keys."**
 2. The API key, as its own short message. Say: **"Create an API key in the
-   Passport app under Account → API keys (`<PASSPORT_APP_URL>/me/api-keys`).
-   Paste it into `~/.passport/onboarding/api-key.env` after
-   `PASSPORT_API_KEY=` and save. Don't paste it here."** Open the file for them
-   (`open -t` on macOS, `xdg-open` on Linux).
+   Passport app under Account → API keys (`<PASSPORT_APP_URL>/me/api-keys`)
+   and copy it. Don't paste it here. Then run this in your own terminal, not
+   in this chat:**
+
+   ```bash
+   (umask 077; read -rs k && printf 'PASSPORT_API_KEY=%s\n' "$k" > ~/.passport/onboarding/api-key.env && echo Saved.)
+   ```
+
+   **Nothing appears while you paste, like a password prompt for `sudo`.
+   That's expected: it keeps the key off your screen. Paste the key once,
+   press Enter, and wait for `Saved.`"** Give the command exactly as above:
+   the key never appears in it, so it stays out of shell history. It works
+   in bash and zsh. Never run it yourself, and don't suggest a `!` prefix:
+   it reads from the user's keyboard, which only their own terminal has.
 3. When they say done: `passport-onboard key check`. On `not_admin`,
    `key_rejected` or `other_proxy_configuration`, show the hint and wait. When
    it passes, say:
