@@ -259,10 +259,10 @@ header "Next", in this order. Leave out *Secure your Passport API key* once
   what was created*, click *Show me what was created* for a short tour.
   Then *Add your own API* walks you through an API you really use. Add it
   there yourself, or pick *Secure your own API* here and I'll do it with
-  you."** Then, as one line: **"If the page gives you a command that starts
-  with `vault kv put`, it needs the `vault` program, which this setup
-  doesn't install. Your Secret Vault (HashiCorp) runs in Docker, so tell me
-  the path and I'll give you the command for it."** For that, run
+  you."** Then, as one line: **"If the page's command to store a secret
+  runs `vault kv put` without `docker exec`, it needs the `vault` program,
+  which this setup doesn't install. Your Secret Vault (HashiCorp) runs in
+  Docker, so tell me the path and I'll give you the command for it."** For that, run
   `passport-onboard vault store-cmd <path>` and give `data.saveCmd`. Don't
   open the page for them.
 - **"Secure your own API"**: follow **Secure your own API** below.
@@ -356,7 +356,9 @@ The same thing the sample API showed, for an API the user really calls.
    ```
 
    **Passport's own API skips the daemon, so this call uses `passport
-   request`, which goes to the Proxy directly."**
+   request`, which goes to the Proxy directly."** Then: **"On
+   `<PASSPORT_APP_URL>/setup`, *Add your own API* now shows this API. Tick *My
+   request went through and the API received the real key* to finish it."**
 
    If it fails: `passport-onboard handson check`. Show each missing item with
    its `why`, then run `handson apply` again.

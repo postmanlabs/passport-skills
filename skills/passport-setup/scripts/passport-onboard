@@ -830,7 +830,7 @@ own_plan() {
   case $name in passport-proxy-*-e2e|"$HANDSON_NS") die 1 bad_input "--name $name is taken by the setup itself; pick the API's own name";; esac
   printf '%s' "$host" | grep -Eq '^[A-Za-z0-9.-]+(:[0-9]+)?$' || die 1 bad_input "--host: the API's host only, like api.stripe.com (no https://, no path)"
   case $method in GET|POST|PUT|PATCH|DELETE|'*') ;; *) die 1 bad_input "--method: GET, POST, PUT, PATCH, DELETE or *";; esac
-  case $path in /*) ;; *) die 1 bad_input "--path: starts with /, like /v1/* (a trailing * matches everything below it)";; esac
+  printf '%s' "$path" | grep -Eq '^/[A-Za-z0-9._~/*{}:@-]*$' || die 1 bad_input "--path: starts with /, like /v1/* (a trailing * matches everything below it); no quotes or spaces"
   printf '%s' "$header" | grep -Eq '^[A-Za-z0-9-]+$' || die 1 bad_input "--header: the header that carries the key, like Authorization or x-api-key"
   vp="$name/api-key"
   sset '.own = {input: ($v | fromjson)}' "$(jq -nc --arg n "$name" --arg h "$host" --arg m "$method" --arg p "$path" --arg hd "$header" --arg s "$scheme" --arg vp "$vp" \
