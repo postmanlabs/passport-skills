@@ -72,6 +72,17 @@ env_set() { # file key value — replaces the KEY= line, keeps comments and ever
   awk -v k="$2" -v v="$3" 'index($0, k "=") == 1 { print k "=" v; done = 1; next } { print } END { if (!done) print k "=" v }' "$1" > "$tmp" \
     && chmod 600 "$tmp" && mv "$tmp" "$1"
 }
+# The user's paste command (stages.md, Deploy the Proxy) writes the app's two lines here, as it
+# can't edit proxy.env in place with shell built-ins alone. Move them into proxy.env, then delete it.
+ENROLL_PASTE_CMD="(umask 077; read -rs a && read -rs b && printf '%s\\n%s\\n' \"\$a\" \"\$b\" > ~/.passport/onboarding/proxy-enrollment.env && echo Saved.)"
+merge_enrollment() {
+  local s=$ONB/proxy-enrollment.env id tok
+  [ -e "$s" ] || return 0
+  id=$(env_get "$s" PASSPORT_PROXY_ID); tok=$(env_get "$s" PASSPORT_PROXY_TOKEN)
+  rm -f "$s"
+  [ -n "$id" ] && [ -n "$tok" ] || die 2 enrollment_paste_bad "The paste didn't hold both lines, PASSPORT_PROXY_ID=… and PASSPORT_PROXY_TOKEN=…. Copy them again with the copy button in the app, then rerun: $ENROLL_PASTE_CMD"
+  env_set "$ONB/proxy.env" PASSPORT_PROXY_ID "$id" && env_set "$ONB/proxy.env" PASSPORT_PROXY_TOKEN "$tok"
+}
 
 # ---------- small checks ----------
 port_busy() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
@@ -401,9 +412,10 @@ key_check() {
       mark_done account
       api GET /public/v1/proxies
       if [ "$API_STATUS" = 200 ]; then
+        [ -s "$ONB/proxy.env" ] && merge_enrollment
         pid=$(env_get "$ONB/proxy.env" PASSPORT_PROXY_ID)
         if jq -e --arg id "$pid" '[.data[]? | select(.id != $id)] | length > 0' "$API_BODY" >/dev/null; then
-          die 2 other_proxy_configuration "Your team already has a Proxy Configuration that isn't the one in proxy.env. If you just created it, paste its Proxy ID into proxy.env first. Otherwise delete it in the app ($PASSPORT_APP_URL/access-proxies), then continue. The skill never deletes it."
+          die 2 other_proxy_configuration "Your team already has a Proxy Configuration that isn't the one in proxy.env. If you just created it, save its two lines first: $ENROLL_PASTE_CMD Otherwise delete it in the app ($PASSPORT_APP_URL/access-proxies), then continue. The skill never deletes it."
         fi
         emit "{\"teamId\":$(js "$team"),\"admin\":true,\"proxyListChecked\":true}"
       else
@@ -418,6 +430,7 @@ proxy_start() {
   need docker jq
   local f=$ONB/proxy.env sha i ports
   [ -s "$f" ] || die 3 prepare_first "Run: passport-onboard proxy prepare"
+  merge_enrollment
   # The app copies both lines at once; pasted next to the template's empty ones, each key would appear twice.
   for i in PASSPORT_PROXY_ID PASSPORT_PROXY_TOKEN; do
     [ "$(grep -c "^$i=" "$f")" -le 1 ] || die 2 proxy_env_duplicate "$f has more than one $i line. Keep the line with the value you pasted, delete the other, and save."
@@ -469,13 +482,13 @@ proxy_start() {
   case $cloud in
     '"healthy"'|unknown) ;;
     null) die 2 proxy_not_found "Passport Cloud has no Proxy Configuration with the PASSPORT_PROXY_ID in $f. Copy the ID again from $PASSPORT_APP_URL/access-proxies." "$logs";;
-    '"setup_expired"') die 2 proxy_setup_expired "The enrollment token expired or was revoked. Create a new one on the Proxy Configuration page ($PASSPORT_APP_URL/access-proxies) and paste it into PASSPORT_PROXY_TOKEN in $f." "$logs";;
+    '"setup_expired"') die 2 proxy_setup_expired "The enrollment token expired or was revoked. Create a new one on the Proxy Configuration page ($PASSPORT_APP_URL/access-proxies) and save it again with: $ENROLL_PASTE_CMD" "$logs";;
     '"disabled"') die 2 proxy_disabled "This Proxy Configuration is disabled in the app. Enable it at $PASSPORT_APP_URL/access-proxies, then rerun." "$logs";;
     *) die 2 proxy_not_healthy "Passport Cloud reports the Proxy as $cloud after 90 s. Its last log lines are in error.logs." "$logs";;
   esac
   mark_done proxy
   [ "$cloud" = unknown ] && cloud=null
-  emit "{\"container\":$(js "$PROXY_C"),\"registered\":$([ "$cloud" = '"healthy"' ] && echo true || echo null),\"proxyUrl\":$(js "$(env_get "$f" PASSPORT_PROXY_PUBLIC_URL)"),\"consoleUrl\":$(js "$(env_get "$f" PASSPORT_PROXY_PUBLIC_MANAGEMENT_URL)/console"),\"consoleUser\":$(js "$(env_get "$f" PASSPORT_PROXY_CONSOLE_USER)"),\"cloudStatus\":$cloud$([ "$cloud" = null ] && printf ',"logs":%s' "$(js "$logs")")}"
+  emit "{\"container\":$(js "$PROXY_C"),\"proxyId\":$(js "$pid"),\"registered\":$([ "$cloud" = '"healthy"' ] && echo true || echo null),\"proxyUrl\":$(js "$(env_get "$f" PASSPORT_PROXY_PUBLIC_URL)"),\"consoleUrl\":$(js "$(env_get "$f" PASSPORT_PROXY_PUBLIC_MANAGEMENT_URL)/console"),\"consoleUser\":$(js "$(env_get "$f" PASSPORT_PROXY_CONSOLE_USER)"),\"cloudStatus\":$cloud$([ "$cloud" = null ] && printf ',"logs":%s' "$(js "$logs")")}"
 }
 
 cmd_cli() {

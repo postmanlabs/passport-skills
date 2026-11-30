@@ -77,8 +77,9 @@ Run `passport-onboard vault up`. Report the container, the Secret Vault (HashiCo
    - **`keys/ref.pem` decrypts your Secret References. Passport Cloud encrypts
      them for this Proxy only.**
    - **`api-key.env` holds a temporary setup key. You add it next.**
-   - **`proxy.env` holds the Proxy's settings. You add two values to it soon;
-     I filled in the rest.**
+   - **`proxy.env` holds the Proxy's settings. I filled in all but two: the
+     Proxy's ID and enrollment token, which you save soon. Read it to see
+     how your Proxy is configured.**
 
    **You never edit the keys."**
 2. The API key, as its own short message. Say: **"Create an API key in the
@@ -106,15 +107,25 @@ Run `passport-onboard vault up`. Report the container, the Secret Vault (HashiCo
 4. The Proxy Configuration. Say: **"In the Passport app, open Proxy
    Configuration (`<PASSPORT_APP_URL>/access-proxies`) and create one; pick
    any name. The app shows two lines, `PASSPORT_PROXY_ID=…` and
-   `PASSPORT_PROXY_TOKEN=…`. Copy them with the copy button. In
-   `~/.passport/onboarding/proxy.env`, replace the two empty lines under
-   *YOU FILL IN* with them, and save. Everything else in that file is already
-   filled in; read it to see how your Proxy is configured."**
-   Open the file for them. If the app shows only the enrollment token, tell
-   them to paste it after `PASSPORT_PROXY_TOKEN=`, and the Proxy ID (in the
-   Proxy Configuration list) after `PASSPORT_PROXY_ID=`.
+   `PASSPORT_PROXY_TOKEN=…`. Copy them with the copy button. Don't paste
+   them here. Then run this in your own terminal:**
+
+   ```bash
+   (umask 077; read -rs a && read -rs b && printf '%s\n%s\n' "$a" "$b" > ~/.passport/onboarding/proxy-enrollment.env && echo Saved.)
+   ```
+
+   **Again, nothing appears while you paste. Paste both lines at once, press
+   Enter, and wait for `Saved.`"** The same rules as the API key command
+   apply: give it exactly as above and never run it yourself. When the
+   Proxy starts, the script moves the two lines into `proxy.env` and
+   deletes `proxy-enrollment.env`.
+
+   If the app shows only the enrollment token, open `proxy.env` for them
+   instead and tell them to paste the token after `PASSPORT_PROXY_TOKEN=`,
+   and the Proxy ID (in the Proxy Configuration list) after
+   `PASSPORT_PROXY_ID=`.
 5. When they say done: `passport-onboard proxy start`. It waits up to 90 s for
-   Passport Cloud to report the Proxy Healthy. Report `data.proxyUrl`. If
+   Passport Cloud to report the Proxy Healthy. Report `data.proxyId` and `data.proxyUrl`. If
    `data.cloudStatus` is null, Passport Cloud couldn't be asked: read
    `data.logs`, say in one line whether the Proxy looks registered, and ask
    them to check it shows Healthy in the app. On an error that has
