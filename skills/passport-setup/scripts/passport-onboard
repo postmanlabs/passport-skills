@@ -25,7 +25,7 @@ HANDSON_SECRET=passport-api-key   # the Secret Reference
 HANDSON_PATH=passport/api-key      # its secret, under secret/
 DEMO_RG="Passport demo API" HANDSON_RG="Passport public API"   # a Resource Group is named for its API
 API_HOST=${PASSPORT_API_URL#https://}; API_HOST=${API_HOST%%/*}
-STAGES="welcome setup-type machine-check account vault proxy cli demo tour handson"
+STAGES="welcome setup-type machine-check account vault proxy cli demo handson"
 STAGE=status
 
 # ---------- output ----------
@@ -47,7 +47,7 @@ stage_name() {
     welcome) echo Welcome;; setup-type) echo "Choose your setup";; machine-check) echo "Check prerequisites";;
     account) echo "Sign in to the app";; vault) echo "Start the Secret Vault";; proxy) echo "Deploy the Proxy";;
     cli) echo "Authenticate the CLI";; demo) echo "Verify secret resolution with a sample API";;
-    tour) echo "Walk through what was created";; handson) echo "Protect your first API";; *) return 1;;
+    handson) echo "Protect your first API";; *) return 1;;
   esac
 }
 

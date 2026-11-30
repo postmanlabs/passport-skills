@@ -69,7 +69,6 @@ The steps:
   browser.
 - **Verify secret resolution with a sample API**: I register a sample API in
   Passport and call it with only a pointer; the Proxy puts in the real key.
-- **Walk through what was created**: the app shows you what that step made.
 - **Protect your first API**: you create a second API key and store it the
   right way, in the Secret Vault (HashiCorp); then you register Passport's own
   API and call it with only a pointer.

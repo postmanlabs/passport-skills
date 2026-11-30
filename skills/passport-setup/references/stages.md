@@ -1,6 +1,6 @@
 # Stages
 
-Eleven steps in order; the script tracks the last two as one stage,
+Ten steps in order; the script tracks the last two as one stage,
 `handson`. Every stage message starts with the progress line from
 `passport-onboard status --line`. Values in `<angle brackets>` come from
 `references/urls.env` or from the script's JSON output. The script is always
@@ -197,18 +197,14 @@ Run `passport login`, wait for it to finish, then `passport-onboard cli check`.
 
    If `data.console.event` is null, the Proxy hasn't written the entry yet:
    leave out the *Request ID* line and tell them to reload the page in a few
-   seconds. Menu, header "Console": **"Continue"** / **"Stop for now"**.
+   seconds.
+6. Point to the app's walkthrough. It's optional, so don't open it for them
+   and don't wait for it. Say: **"Want to see what this step created? Open
+   `<PASSPORT_APP_URL>/setup` and click *Show me what was created*. Skip its
+   *Run the demo call yourself* box; its command is outdated."** Then menu,
+   header "Next": **"Continue"** / **"Stop for now"**.
 
-## 9. Walk through what was created — user
-
-Say: **"Open `<PASSPORT_APP_URL>/setup` and click *Show me what was created*.
-The app walks you through what the last step created. Skip the *Run the demo call
-yourself* box for now; its command is outdated."**
-
-Menu, header "Walkthrough": **"Continue"** / **"Stop for now"**. On Continue,
-`passport-onboard mark tour`.
-
-## 10. Protect your first API — the user builds it, the agent checks
+## 9. Protect your first API — the user builds it, the agent checks
 
 Say: **"Now you do one full cycle yourself: store a key in the Secret Vault (HashiCorp),
 register an API, and call it with only a pointer. The API is Passport's own
@@ -271,7 +267,7 @@ key."** Run `passport-onboard handson plan` for the values below.
    `<data.console.event.requestId>`."** If `data.console.event` is null, tell
    them to reload the page in a few seconds.
 
-## 11. Revoke the setup key — user, the agent checks
+## 10. Revoke the setup key — user, the agent checks
 
 1. Say: **"Now revoke your first API key in the app. It's been sitting in a
    file, which is exactly what Passport is meant to replace."** When they say

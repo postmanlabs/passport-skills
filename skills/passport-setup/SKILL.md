@@ -73,7 +73,7 @@ paste raw JSON at the user. State lives in `~/.passport/onboarding/state.json`.
 | Command | Does |
 |---|---|
 | `status` / `status --line` | OS check, what's done (checked against Docker and the CLI), the progress line |
-| `mark <stage>` | Records a stage the user finished: `welcome`, `setup-type`, `account`, `tour` |
+| `mark <stage>` | Records a stage the user finished: `welcome`, `setup-type`, `account` |
 | `doctor` | Prerequisites check, with an install command for anything missing |
 | `vault up` · `vault check <path>` | Starts the Secret Vault (HashiCorp); checks a secret exists with the key `value` |
 | `proxy prepare` · `key check` · `proxy start` | The Proxy's keys and files; the API key and team; start and registration |
@@ -98,8 +98,7 @@ who'd rather do it by hand.
 | Start the Secret Vault | agent | `vault up` |
 | Deploy the Proxy | user saves a key and the Proxy's two lines from their terminal, agent starts it | `proxy prepare`, `key check`, `proxy start` |
 | Authenticate the CLI | agent runs `passport login`, user approves | `cli check` |
-| Verify secret resolution with a sample API | agent, after the user OKs the plan | `demo plan`, `demo apply`, `demo verify` |
-| Walk through what was created | user, in the app | `mark tour` |
+| Verify secret resolution with a sample API | agent, after the user OKs the plan; ends with an optional pointer to the app's walkthrough | `demo plan`, `demo apply`, `demo verify` |
 | Protect your first API | user builds, agent checks | `handson plan`, `verify` (`check` if it fails) |
 | Revoke the setup key | user revokes, agent checks | `handson finish` |
 
