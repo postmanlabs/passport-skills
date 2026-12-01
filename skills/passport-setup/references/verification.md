@@ -3,6 +3,22 @@
 The single record of what was run, where and when. Static reading of source is
 marked as such; it isn't a test.
 
+## Third run (2026-12-01, test build 0.5.2, Linux)
+
+The same container, reset, with a new signup on production, Sonnet 5.5.
+Passed: the two-part welcome (the agent stopped after the curls), links only,
+the save commands, setup to 8/8, the pointer call, one message with the
+*It works* banner, the console login and **What next** as a list, and
+Explore's `/setup` link. Found: in Claude Code, text written after a tool
+call, with another tool call after it in the same turn, shows only as a
+one-line summary. That hid the *Proxy live* banner, the sample API's plan,
+the Secret Vault's result and the prerequisites table. So each step now runs
+its script calls first and puts what the user must read, with any question as
+a numbered list, in the turn's last message. The user's `!` call in the chat
+went straight to the API: that shell forgets the `eval` line between
+commands, so the step now gives a one-line form for it. Not run:
+`own plan/apply/check`, rotation.
+
 ## Second run (2026-12-01, test build 0.5.1, Linux)
 
 The same container, reset, with a new signup on production. The

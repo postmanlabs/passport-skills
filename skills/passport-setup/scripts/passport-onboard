@@ -684,7 +684,7 @@ handson_apply() { # the setup key into the Secret Vault, then the objects that l
   if [ -n "$key" ]; then
     printf '%s' "$key" | vexec_in kv put "secret/$HANDSON_PATH" value=- >/dev/null || die 1 vault_write "Couldn't store the key in the Secret Vault (HashiCorp)"
   elif [ -z "$(vault_value "$HANDSON_PATH")" ]; then
-    die 3 key_not_in_file "The setup key is in neither api-key.env nor the Secret Vault (HashiCorp). Create an API key at $PASSPORT_APP_URL/me/api-keys, then run in your own terminal and paste it: $API_KEY_PASTE_CMD"
+    die 3 key_not_in_file "Your Passport API key is in neither api-key.env nor the Secret Vault (HashiCorp). Create an API key at $PASSPORT_APP_URL/me/api-keys, then run in your own terminal and paste it: $API_KEY_PASTE_CMD"
   fi
   ensure_api handson "$HANDSON_NS" "$HANDSON_RG" "$HANDSON_SECRET" "$HANDSON_PATH" '*' "$API_HOST" '/public/v1/*' Authorization resource_group 90 "Passport public API, called through the Proxy"
   emit "{\"vault\":$(js "secret/$HANDSON_PATH"),\"objects\":[$OBJS]}" agent "Objects ready" "passport-onboard handson verify"

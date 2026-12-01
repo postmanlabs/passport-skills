@@ -9,17 +9,22 @@ from a list. Every stage message starts with the progress line from
 Words in **bold quotes** are copy to show as written. Everything else is
 guidance for you.
 
-A menu shows the user only its question and options. So whatever a step says
-to show (a plan, a result, a link) goes in a message first, and the menu
-comes after it, never in its place. Milestone banners are in
-`references/banners.md`.
+Only the last message of your turn reaches the user in full. Text you write
+after a tool call, with another tool call after it, shows only as a one-line
+summary, and a menu shows only its question. So run a step's script calls
+first, then send one message, last in the turn, with everything the step says
+to show (a banner, a table, a link, a command). When that message asks
+something, ask it as *choices as a list*: a numbered list at its end, then
+wait. Use the menu tool only where a step says *menu*. Milestone banners are
+in `references/banners.md`.
 
 ## 1. Welcome — agent
 
 1. Run `passport-onboard status`. On `unsupported_os`, show its hint and stop.
    If `data.resume` is true, follow **Coming back** at the end of this file.
 2. Show `references/welcome.md` Message 1 as written, and wait for the reply.
-3. Show Message 2, then `passport-onboard mark welcome`.
+3. Run `passport-onboard mark welcome` first, then show Message 2 and the
+   setup-type menu, with no tool call between them.
 
 ## 2. Choose your setup — user
 
@@ -30,18 +35,20 @@ Menu, header "Setup type":
 - **"A team (coming soon)"**: "Hosted in the cloud and shared by the whole team."
 
 A team: say it's coming soon and offer the same menu again with "Stop for now".
-Just me: `passport-onboard mark setup-type`, then say: **"By the end, the
-call you just ran works with a pointer in place of the key. A Proxy and a
-Secret Vault (HashiCorp) run in Docker on this machine, and the Passport CLI
-is signed in."**
+Just me: `passport-onboard mark setup-type`, then straight on to the
+prerequisites. Their message starts with: **"By the end, the call you just
+ran works with a pointer in place of the key. A Proxy and a Secret Vault
+(HashiCorp) run in Docker on this machine, and the Passport CLI is signed
+in."**
 
 ## 3. Check prerequisites — agent, the user approves installs
 
 1. `passport-onboard doctor`. Show `data.checks` as a table: tool, why it's
    needed here, status. Never hide a row. Rows other than tools (a busy port,
    Passport Cloud unreachable) appear only when they fail.
-2. All `ok`/`info`: go on. Otherwise menu, header "Missing":
-   **"Install what's missing"** / **"I'll do it myself"**.
+2. All `ok`/`info`: in the same message, the account question (Sign in to
+   the app). Otherwise end it with *choices as a list*: **"1. Install what's
+   missing 2. I'll do it myself"**.
 3. Install only after a yes. Run `brew install …` yourself. Anything with `sudo`,
    and the Passport CLI installer (it asks for the user's password), the user
    runs in their own terminal: give the exact `fix` command from the check.
@@ -52,8 +59,9 @@ is signed in."**
 
 ## 4. Sign in to the app — user
 
-Menu, header "Account": **"Create a new account (recommended)"** /
-**"Use an existing account"**.
+*Choices as a list*, at the end of the prerequisites message: **"Which
+Passport account? 1. Create a new account (recommended) 2. Use an existing
+account"**.
 
 - New: **"Open this link and sign up:
   `<PASSPORT_APP_URL>/signup?design=next&origin=agent`. A new signup makes you
@@ -65,11 +73,11 @@ Wait until they say they're signed in, then `passport-onboard mark account`.
 
 ## 5. Start the Secret Vault — agent
 
-Say first: **"I'm starting the Secret Vault (HashiCorp) in Docker on this machine. It holds
-the real secret values; Passport Cloud never sees them."**
-
-Run `passport-onboard vault up`. Report the container, the Secret Vault (HashiCorp) UI address
-(`data.ui`) and that the demo secret is stored at `secret/demo-api-key`.
+Run `passport-onboard vault up`, then go straight on to `proxy prepare`.
+The Proxy stage's first message starts with: **"The Secret Vault (HashiCorp)
+is running in Docker on this machine, at `<data.ui>`. It holds the real
+secret values; Passport Cloud never sees them. I stored the key from your
+first curl in it, at `secret/demo-api-key`."**
 
 ## 6. Deploy the Proxy — user and agent
 
@@ -80,8 +88,8 @@ Run `passport-onboard vault up`. Report the container, the Secret Vault (HashiCo
      are.**
    - **`keys/ref.pem` decrypts your Secret References. Passport Cloud encrypts
      them for this Proxy only.**
-   - **`api-key.env` holds a temporary setup key. You save it next, with a
-     command I give you.**
+   - **`api-key.env` will hold a Passport API key, for the setup. You save
+     it next, with a command I give you.**
    - **`proxy.env` holds the Proxy's settings. I filled in all but two: the
      Proxy's ID and enrollment token, which you save soon. Read it to see
      how your Proxy is configured.**
@@ -131,48 +139,37 @@ Run `passport-onboard vault up`. Report the container, the Secret Vault (HashiCo
    and the Proxy ID (in the Proxy Configuration list) after
    `PASSPORT_PROXY_ID=`.
 5. When they say done: `passport-onboard proxy start`. It waits up to 90 s for
-   Passport Cloud to report the Proxy Healthy. On `cloudStatus` healthy, start
-   the message with the *Proxy live* banner. Report `data.proxyId` and `data.proxyUrl`. If
-   `data.cloudStatus` is null, Passport Cloud couldn't be asked: read
-   `data.logs`, say in one line whether the Proxy looks registered, and ask
-   them to check it shows Healthy in the app. On an error that has
-   `error.logs`, read them and tell the user in one or two lines what the
-   Proxy says is wrong and what to change; never paste the logs. Then say:
-   **"Your Proxy also has a console at `<data.consoleUrl>`. Its audit log lists
-   every request the Proxy allowed or refused; the Proxy writes it to
-   `~/.passport/onboarding/audit/audit.jsonl`. It's empty until your first
-   request; I'll show you that request there after the sample API call. Sign
-   in with:**
-
-   ```text
-   Username: admin
-   Password: passport-local
-   ```
-
-   **Both are written in `~/.passport/onboarding/proxy.env`, under *Proxy
-   console*, which also says how to change the password."**
+   Passport Cloud to report the Proxy Healthy. On `cloudStatus` healthy, run
+   `demo plan` straight away: one message holds the *Proxy live* banner, then
+   **"Your Proxy is registered and Healthy. Its console, at
+   `<data.consoleUrl>`, lists every request it allows or refuses; I'll show
+   you your first one there after the sample API call."**, then the sample
+   API's plan. If `data.cloudStatus` is null, Passport Cloud couldn't be
+   asked: read `data.logs`, say in one line whether the Proxy looks
+   registered, and ask them to check it shows Healthy in the app. On an error
+   that has `error.logs`, read them and tell the user in one or two lines what
+   the Proxy says is wrong and what to change; never paste the logs.
 
 ## 7. Register the sample API — agent, plan shown first
 
-1. `passport-onboard demo plan`. Before creating anything, send a message
-   with the five objects as a table: object, name or value, and *What it is*,
-   from these lines:
+1. `passport-onboard demo plan`. Before creating anything, show the five
+   objects as a table: object, name or value, and *What it is*, from these
+   lines:
 
    | Object | What it is |
    |---|---|
    | Namespace | **"Groups the sample API and the rules for who may call it."** |
    | Resource Group | **"The sample API, `Passport demo API`. It shows its Endpoints in the app."** |
-   | Secret Reference | **"Only the key's path in the Secret Vault (HashiCorp), `secret/demo-api-key`, never the key. I put the key from your first curl there during setup."** |
+   | Secret Reference | **"Only the key's path in the Secret Vault (HashiCorp), `secret/demo-api-key`, never the key."** |
    | Endpoint | **"The call Passport protects: `GET <host>/`, with the key sent in `x-demo-api-key`."** |
    | Access Request | **"Asks for 7 days of access to that Endpoint, enough for this check. As the admin, yours is approved automatically."** |
    | Access Grant | **"Your permission to call the Endpoint for 7 days. Your pointer comes with it."** |
 
    The plan has no Access Grant; it appears after the request is approved.
-2. Then the menu, header "Sample API", with the names in the question:
-   **"Create the Namespace `passport-proxy-local-e2e`, the Resource Group
-   `Passport demo API`, the Secret Reference `demo`, the Endpoint
-   `GET <host>/` and a 7-day Access Request?"** Options **"Create these"** /
-   **"Stop for now"**.
+   Under the table: **"The key at `secret/demo-api-key` is the one from your
+   first curl. I put it there when I started the Secret Vault."**
+2. End the message with *choices as a list*: **"Create these? 1. Create
+   these 2. Stop for now"**.
 3. `passport-onboard demo apply`. Show one row per object: type, name,
    whether it was created or already there, and its *What it is* line from
    step 1. No IDs: they mean nothing to the user. If the Access Request isn't
@@ -230,7 +227,15 @@ Run `passport-onboard vault up`. Report the container, the Secret Vault (HashiCo
    <data.after>
    ```
 
-   **You get the same answer: `<data.expected>`."** Then, in two sentences:
+   **You get the same answer: `<data.expected>`. To run it from this chat
+   instead, put both lines in one command, because this chat's shell forgets
+   the `eval` between commands:**
+
+   ```text
+   ! eval "$(passport daemon shellenv)" && <data.after>
+   ```
+
+   Then, in two sentences:
    **"Your command held only `{{vault:<data.pointer>}}`. The Proxy swapped in
    the real key on the way to the API; it runs in Docker here, and in your
    own cluster in production. Only the Proxy and the Secret Vault
@@ -259,12 +264,12 @@ API key* once `data.extras.keySecured` is true (`status`); the others can
 repeat.
 
 1. **"Explore the app: see what was created, with a short tour."**
-2. **"Secure your own API: an API you really call. Its key goes into your
-   Secret Vault (HashiCorp), and Passport sends it for you; your call holds
-   only a pointer."**
-3. **"Secure your Passport API key: the one you pasted at the start. It sits
+2. **"Secure your Passport API key: the one you pasted at the start. It sits
    in a file, so any program running as you can read it. It goes into your
    Secret Vault (HashiCorp), and Passport sends it for you."**
+3. **"Secure your own API: an API you really call. Its key goes into your
+   Secret Vault (HashiCorp), and Passport sends it for you; your call holds
+   only a pointer."**
 4. **"Done for now."**
 
 What each one does:
@@ -273,18 +278,14 @@ What each one does:
   `<PASSPORT_APP_URL>/setup`. Under *See what was created*, click *Show me
   what was created* for a short tour. Then *Add your own API* walks you
   through an API you really use: add it there yourself, or come back and pick
-  *Secure your own API*."** Then, as one line: **"If the page's command to
-  store a secret runs `vault kv put` without `docker exec`, it needs the
-  `vault` program, which this setup doesn't install. Your Secret Vault
-  (HashiCorp) runs in Docker, so tell me the path and I'll give you the
-  command for it."** For that, run `passport-onboard vault store-cmd <path>`
-  and give `data.saveCmd`. Always the full `/setup` link, never the app's
+  *Secure your own API*."** Always the full `/setup` link, never the app's
   home page.
+- **Secure your Passport API key**: follow **Secure your Passport API key**
+  below.
 - **Secure your own API**: follow **Secure your own API** below.
-- **Secure your Passport API key**: follow the section below.
 - **Done for now**: if `data.extras.setupKeyInFile` is true, say **"Your
-  setup key is still in `~/.passport/onboarding/api-key.env`. Say "secure my
-  Passport API key" any time, or revoke the key in the app."**
+  Passport API key is still in `~/.passport/onboarding/api-key.env`. Say
+  "secure my Passport API key" any time, or revoke the key in the app."**
 
 When an option is done, end that message with the list again, without what's
 finished.
@@ -293,7 +294,7 @@ finished.
 
 The same thing the sample API showed, for an API the user really calls.
 
-1. You call Passport's API to create the objects, with the setup key in
+1. You call Passport's API to create the objects, with the Passport API key in
    `api-key.env` or, once it's secured, with its pointer. If
    `data.extras.setupKeyInFile` and `data.extras.keySecured` are both false,
    ask them to save an API key again first (Deploy the Proxy, step 2).
@@ -304,10 +305,10 @@ The same thing the sample API showed, for an API the user really calls.
 3. `passport-onboard own plan --name <short name> --host <host> --method
    <METHOD> --path <path> --header <header> [--scheme Bearer]`. Prefer a path
    with a trailing `*` (like `/v1/*`) so it covers their other calls too. On
-   `bad_input`, fix the value and run it again. Send the plan as a table:
+   `bad_input`, fix the value and run it again. Show the plan as a table:
    the secret `secret/<data.vault.path>`, then each object with its name and
-   what it is. Then menu, header "Your API", with the names in the question;
-   options **"Create these"** / **"Not now"**.
+   what it is. End with *choices as a list*: **"Create these? 1. Create
+   these 2. Not now"**.
 4. Say: **"Run this in your terminal tab. It asks for the key and writes it
    straight into the Secret Vault (HashiCorp), with no file:**
 
@@ -343,8 +344,8 @@ The same thing the sample API showed, for an API the user really calls.
 
 ## Secure your Passport API key — optional, plan shown first
 
-1. Say: **"The setup key you saved at the start is a Passport API key, and it
-   sits in a file: any program running as you, me included, can read it. I'll
+1. Say: **"The Passport API key you saved at the start sits in a file: any
+   program running as you, me included, can read it. I'll
    protect it the way Passport protects the sample key. It goes into the
    Secret Vault (HashiCorp), Passport's own API gets registered, and you call
    it with a pointer."**
@@ -353,14 +354,14 @@ The same thing the sample API showed, for an API the user really calls.
    (HashiCorp), then the five objects, then a last row: `api-key.env` is
    deleted once the call with the pointer works. Say the Access Request is for
    90 days, the longest there is, because this grant keeps your access to the
-   Passport API working. Then menu, header "Secure key": **"Create these"** /
-   **"Not now"**.
+   Passport API working. End with *choices as a list*: **"Create these?
+   1. Create these 2. Not now"**.
 3. `passport-onboard handson apply`. It copies the key from `api-key.env`
-   into the Secret Vault (HashiCorp) and creates the objects. Show one row per
-   object (no IDs). If the Access Request isn't approved, show the hint and
-   wait.
-4. `passport-onboard handson verify`. Send this as a message of its own,
-   before any menu. Start with the *Secured* banner, then show the Namespaces
+   into the Secret Vault (HashiCorp) and creates the objects. If the Access
+   Request isn't approved, show the hint and wait. Otherwise run
+   `handson verify` straight away.
+4. One message after `handson verify`. Start with the *Secured* banner, then
+   one row per object `handson apply` made (no IDs), then the Namespaces
    it returned, then say: **"I called Passport's API with only your pointer.
    I also deleted `api-key.env`: the key now lives only in the Secret Vault
    (HashiCorp). You can make the same call in your tab:**
@@ -428,8 +429,8 @@ of the same secret. No file is involved.
 When `status` shows `data.resume: true`:
 
 1. Run `passport-onboard doctor` first; things change between sessions.
-2. Show the progress line, then menu, header "Resume":
-   **"Continue from <next stage>"** / **"Stop for now"**.
+2. Show the progress line and the check results, then *choices as a list*:
+   **"1. Continue from <next stage> 2. Stop for now"**.
 3. Everything done: show the check results, then the **What next** list with
    what's left in `data.extras`, plus **"Run the pointer call again"**
    (`call plan`, then the user runs `data.after`). Never just say "already
