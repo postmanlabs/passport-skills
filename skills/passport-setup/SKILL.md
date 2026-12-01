@@ -48,7 +48,8 @@ is in `references/stages.md`; follow it in order.
 8. **Name stages by what they do** ("the Proxy stage"), never by number.
 9. **Use the glossary's capitalised terms** (Proxy, Secret Vault, Vault
    Reference, Namespace, Endpoint, Access Grant, Proxy Configuration) and say
-   "Passport Cloud", never "Postman Cloud".
+   "Passport Cloud", never "Postman Cloud". The `{{vault:…}}` value in a call
+   is a "secret reference", never a "pointer" or a "placeholder".
 10. **Stay in this session.** Never give the user a command that starts a new
     agent session (such as `claude`); it loses everything done so far.
 11. **Write every line to the user in ASD-STE100:** short sentences, active

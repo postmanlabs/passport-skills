@@ -262,9 +262,12 @@ first curl in it, at `secret/demo-api-key`."**
 
 *Choices as a list*: never the menu tool here. Say **"Passport is set up.
 Everything from here is optional. Pick one:"**, then these as a numbered
-list, in this order, and wait for the reply. Leave out *Secure your Passport
-API key* once `data.extras.keySecured` is true (`status`); the others can
-repeat.
+list, in this order, and wait for the reply. Every time you show it, show
+all four, with the same numbers in the same order, so a number always means
+the same option. Once `data.extras.keySecured` is true (`status`), keep
+*Secure your Passport API key* as option 2 with **"(done)"** after its name,
+and if the user picks it, say it's done and show the list again. The others
+can repeat.
 
 1. **"Explore the app: see what was created, with a short tour."**
 2. **"Secure your Passport API key: the one you pasted at the start. It sits
@@ -290,8 +293,8 @@ What each one does:
   Passport API key is still in `~/.passport/onboarding/api-key.env`. Say
   "secure my Passport API key" any time, or revoke the key in the app."**
 
-When an option is done, end that message with the list again, without what's
-finished.
+When an option is done, end that message with the list again: the same four,
+the same numbers.
 
 ## Secure your own API — optional, plan shown first
 
@@ -434,9 +437,9 @@ When `status` shows `data.resume: true`:
 1. Run `passport-onboard doctor` first; things change between sessions.
 2. Show the progress line and the check results, then *choices as a list*:
    **"1. Continue from <next stage> 2. Stop for now"**.
-3. Everything done: show the check results, then the **What next** list with
-   what's left in `data.extras`, plus **"Run the call with your secret reference again"**
-   (`call plan`, then the user runs `data.after`). Never just say "already
+3. Everything done: show the check results, then the **What next** list (the
+   same four, the same numbers), plus a fifth, **"5. Run the call with your
+   secret reference again"** (`call plan`, then the user runs `data.after`). Never just say "already
    set up".
 4. Don't repeat the welcome or explain finished stages again; one line is
    enough. Something broken: `troubleshooting.md`, "Coming back to a broken
