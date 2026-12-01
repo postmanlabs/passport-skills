@@ -423,6 +423,9 @@ key_check() {
   need curl jq; state_init
   [ -s "$ONB/api-key.env" ] || die 3 prepare_first "Run: passport-onboard proxy prepare"
   [ -n "$(env_get "$ONB/api-key.env" PASSPORT_API_KEY)" ] || die 2 key_empty "PASSPORT_API_KEY in $ONB/api-key.env is still empty. Copy the key again, then run in your own terminal and paste it: $API_KEY_PASTE_CMD"
+  case $(env_get "$ONB/api-key.env" PASSPORT_API_KEY) in
+    *[[:space:]]*|*'('*|*';'*) die 2 key_not_a_key "What was saved isn't an API key: it has spaces or shell characters, so the clipboard probably held something else, such as the save command. Copy the key again from $PASSPORT_APP_URL/me/api-keys, then run in your own terminal and paste it: $API_KEY_PASTE_CMD";;
+  esac
   api GET /public/v1/me
   case $API_STATUS in
     200)

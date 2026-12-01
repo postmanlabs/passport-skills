@@ -3,6 +3,21 @@
 The single record of what was run, where and when. Static reading of source is
 marked as such; it isn't a test.
 
+## Second run (2026-12-01, test build 0.5.1, Linux)
+
+The same container, reset, with a new signup on production. The
+`/plugin marketplace update` then `/plugin update` path took the installed
+0.5.0 to 0.5.1. Passed: setup to 8/8, the user's pointer call (origin 200),
+`handson apply` and `verify`. The agent (Sonnet 5.5) still went straight from a
+script call to a menu at four points (the pointer call's result, *Explore*,
+the secure-key plan, the secured key's result), although the stage copy said
+to send a message first. Its thinking summary showed instead, with the app's
+home page in place of `/setup`. So those points now end with the choices as a
+numbered list, and no menu. A key pasted as the save command itself now stops
+with `key_not_a_key`. In that container, `passport login` started the daemon
+this time, and nothing on Linux sets `HTTPS_PROXY` for new terminals. Not run:
+`own plan/apply/check`, rotation.
+
 ## Run (2026-12-01, plugin 0.5.0 before release, Linux)
 
 A Debian 12 container with Docker inside, Claude Code, CLI 0.9.6 from the

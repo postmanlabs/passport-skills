@@ -18,6 +18,7 @@ don't retry silently. What has been tested is in `verification.md`.
 | `keygen` | openssl couldn't create the Proxy's keys | Check `openssl version`; rerun `proxy prepare`. |
 | `prepare_first` | `api-key.env` and `proxy.env` don't exist yet | `proxy prepare`. |
 | `key_empty` | `PASSPORT_API_KEY` in `api-key.env` is blank: the user pressed Enter before pasting, or the clipboard was empty | The user copies the key again and reruns the command in `error.hint`. |
+| `key_not_a_key` | The saved key has spaces or shell characters: the clipboard held something else, often the save command itself | The user copies the key again and reruns the command in `error.hint`. |
 | `key_rejected` | Passport Cloud refused the API key (401/403) | The user creates a new key at `<app>/me/api-keys` and saves it with the command in `error.hint`. |
 | `not_admin` | The key belongs to a team member | The user creates the key as a team admin, or signs up fresh with a new team. |
 | `other_proxy_configuration` | The team already has a Proxy Configuration that isn't the one in `proxy.env` | The user deletes it in the app. The skill never deletes it. |

@@ -90,9 +90,10 @@ paste raw JSON at the user. State lives in `~/.passport/onboarding/state.json`.
 
 Start every stage message with the progress line (`status --line`). Ask
 choices with your menu tool (in Claude Code, `AskUserQuestion`: 2–4 options,
-header ≤ 12 characters), or a numbered list where there is none. End a stage
-with the docs link (`PASSPORT_DOCS_URL` in `references/urls.env`) for anyone
-who'd rather do it by hand.
+header ≤ 12 characters), or a numbered list where there is none. Where
+`stages.md` says *choices as a list*, never use the menu tool: end the message
+with a numbered list and wait for the reply. Never open a browser; show links.
+The docs link (`PASSPORT_DOCS_URL`) appears once, in the welcome.
 
 | Stage | Who | Script |
 |---|---|---|

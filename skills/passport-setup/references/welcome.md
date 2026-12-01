@@ -1,9 +1,10 @@
 # Welcome (show this before any action)
 
-Show the text below to the user as written, in one message, before running
-anything except `passport-onboard status`. Fill `<PASSPORT_DEMO_API_HOST>`
-from `references/urls.env`, `<version>` from `status`'s `data.skillVersion`,
-and `<update command>` for the agent you run in:
+Two messages, each as written. Before the first, run nothing except
+`passport-onboard status`. Fill `<PASSPORT_DEMO_API_HOST>` and
+`<PASSPORT_DOCS_URL>` from `references/urls.env`, `<version>` from
+`status`'s `data.skillVersion`, and `<update command>` for the agent you run
+in:
 
 | Agent | Update command |
 |---|---|
@@ -11,25 +12,45 @@ and `<update command>` for the agent you run in:
 | Codex | `codex plugin marketplace update postmanlabs/passport-skills`, then start a new session |
 | Anything else | `npx skills add postmanlabs/passport-skills` |
 
-Then ask the setup-type question (`stages.md`, Choose your setup).
+## Message 1: the call
+
+Show it, then stop and wait for the reply: no menu, nothing else. On any
+reply (what it printed, "done", or "skip"), show Message 2. If it printed
+`"status":"rejected"`, see `troubleshooting.md`, "The user's call", first
+line.
 
 ---
 
-Passport lets you and your AI agents call APIs without ever holding the real
-key. Your request carries a pointer like `{{vault:3f2a…}}`. The Passport Proxy
-swaps it for the real key on the way out, and only for APIs you've been granted.
+*passport-setup <version>. To update: <update command>.*
 
-**First, see how you call an API today.** Open a new terminal tab, keep it
-open, and run this sample call. The key is right there in the command, and so
-in your shell history:
+Passport lets you and your AI agents call APIs without the real key in your
+hands. **The goal of this setup: you call an API without its key in the
+command.**
+
+**Open a new terminal tab, keep it open, and run this.** It's how you call an
+API today: the key is right in the command, and so in your shell history.
 
 ```bash
 curl -s -H 'x-demo-api-key: sdfdsfdsfsdfdfsdfds' https://<PASSPORT_DEMO_API_HOST>/
 ```
 
 It answers `{"status":"authenticated",…}`. It's a public sample key, so it's
-safe to run. At the end, you run the same call with a pointer in place of the
-key.
+safe to run. At the end, you run the same call like this, with a pointer to
+the key in place of the key:
+
+```bash
+curl -s -H 'x-demo-api-key: {{vault:<your pointer>}}' https://<PASSPORT_DEMO_API_HOST>/
+```
+
+**Tell me what it printed, or say skip.**
+
+---
+
+## Message 2: how it works, and the plan
+
+Then ask the setup-type question (`stages.md`, Choose your setup).
+
+---
 
 ```text
 ┌─ 🟦 YOUR MACHINE ────────────────────────┐
@@ -70,6 +91,5 @@ The steps:
 
 After that, you can explore in the app, secure one of your own APIs, or
 protect your Passport API key the same way. You can stop after any step and
-pick up later by saying "set up passport" again.
-
-*passport-setup <version>. To update: <update command>.*
+pick up later by saying "set up passport" again. To do it by hand instead:
+<PASSPORT_DOCS_URL>.
