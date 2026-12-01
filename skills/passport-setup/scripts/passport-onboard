@@ -299,8 +299,10 @@ cmd_doctor() {
   t=$(curl -s -m 15 -o /dev/null -w '%{http_code}' "$PASSPORT_API_URL/llms.txt" 2>/dev/null)
   [ "$t" = 200 ] || row "Passport Cloud" "Holds your rules" unreachable "Can't reach $PASSPORT_API_URL (got ${t:-no reply}). Check your network or VPN."
   if command -v jq >/dev/null 2>&1 && ! $blocking; then state_init; mark_done machine-check; fi
-  if $blocking; then emit "{\"ready\":false,\"checks\":[$rows]}" user "Some tools are missing or need attention" "passport-onboard doctor"
-  else emit "{\"ready\":true,\"checks\":[$rows]}"; fi
+  local links # the next stage's links, so the agent has nothing to look up before it writes
+  links="{\"signup\":$(js "$PASSPORT_APP_URL/signup?design=next&origin=agent"),\"app\":$(js "$PASSPORT_APP_URL")}"
+  if $blocking; then emit "{\"ready\":false,\"checks\":[$rows],\"links\":$links}" user "Some tools are missing or need attention" "passport-onboard doctor"
+  else emit "{\"ready\":true,\"checks\":[$rows],\"links\":$links}"; fi
 }
 
 cmd_vault() {

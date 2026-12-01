@@ -63,11 +63,13 @@ in."**
 Passport account? 1. Create a new account (recommended) 2. Use an existing
 account"**.
 
-- New: **"Open this link and sign up:
-  `<PASSPORT_APP_URL>/signup?design=next&origin=agent`. A new signup makes you
-  the admin of a new team."** Show the link only; never open a browser.
+- New: **"Open this link and sign up: `<data.links.signup>`. A new signup
+  makes you the admin of a new team."** Show the link only; never open a
+  browser.
 - Existing: **"You need to be an admin of that team, or sign up fresh with a new
-  team."** Send them to `<PASSPORT_APP_URL>`.
+  team."** Send them to `<data.links.app>`.
+
+Both links come from `doctor`'s output; use them as they are.
 
 Wait until they say they're signed in, then `passport-onboard mark account`.
 
