@@ -22,7 +22,7 @@ API_STATUS=000 PROXY_ERR='' CLI_REAUTH=''
 SAMPLE_KEY=sdfdsfdsfsdfdfsdfds
 DEMO_NS=passport-proxy-local-e2e
 HANDSON_NS=passport-api
-HANDSON_SECRET=passport-api-key   # the Secret Reference
+HANDSON_SECRET=passport-api-key   # the Vault Reference
 HANDSON_PATH=passport/api-key      # its secret, under secret/
 DEMO_RG="Passport demo API" HANDSON_RG="Passport public API"   # a Resource Group is named for its API
 API_HOST=${PASSPORT_API_URL#https://}; API_HOST=${API_HOST%%/*}
@@ -49,7 +49,7 @@ stage_name() {
   case $1 in
     welcome) echo Welcome;; setup-type) echo "Choose your setup";; machine-check) echo "Check prerequisites";;
     account) echo "Sign in to the app";; vault) echo "Start the Secret Vault";; proxy) echo "Deploy the Proxy";;
-    demo) echo "Register the sample API";; cli) echo "Sign in and call it with a pointer";;
+    demo) echo "Register the sample API";; cli) echo "Sign in and call it with a secret reference";;
     *) return 1;;
   esac
 }
@@ -79,14 +79,14 @@ env_set() { # file key value — replaces the KEY= line, keeps comments and ever
 # Deploy the Proxy). Each prints where to get the secret, then waits for the paste, so the user runs
 # it first and copies the secret once. printf, not read -p: zsh's read -p means a coprocess.
 # Hints repeat them, so a rerun never needs the stage copy.
-API_KEY_PASTE_CMD="(umask 077; printf 'Open $PASSPORT_APP_URL/me/api-keys, create an API key, copy it, and paste it here (it stays hidden): '; read -rs k; echo; [ -n \"\$k\" ] && printf 'PASSPORT_API_KEY=%s\\n' \"\$k\" > ~/.passport/onboarding/api-key.env && echo Saved. || echo 'Nothing saved. Run this again.')"
+API_KEY_PASTE_CMD="(umask 077; printf 'Open $PASSPORT_APP_URL/me/api-keys, create an API key, copy it, and paste it here (it stays hidden): '; read -rs k; echo; [ -n \"\$k\" ] && printf 'PASSPORT_API_KEY=%s\\n' \"\$k\" > ~/.passport/onboarding/api-key.env && echo 'Saved to ~/.passport/onboarding/api-key.env.' || echo 'Nothing saved. Run this again.')"
 # The second writes the app's two lines to proxy-enrollment.env, as it can't edit proxy.env in
 # place with shell built-ins alone. proxy start moves them into proxy.env, then deletes it.
-ENROLL_PASTE_CMD="(umask 077; printf 'Open $PASSPORT_APP_URL/access-proxies, create a Proxy Configuration, copy its two lines with the copy button, and paste them here (they stay hidden): '; read -rs a; read -rs b; echo; printf '%s\\n%s\\n' \"\$a\" \"\$b\" > ~/.passport/onboarding/proxy-enrollment.env && echo Saved.)"
+ENROLL_PASTE_CMD="(umask 077; printf 'Open $PASSPORT_APP_URL/access-proxies, create a Proxy Configuration, copy its two lines with the copy button, and paste them here (they stay hidden): '; read -rs a; read -rs b; echo; printf '%s\\n%s\\n' \"\$a\" \"\$b\" > ~/.passport/onboarding/proxy-enrollment.env && echo 'Saved to ~/.passport/onboarding/proxy-enrollment.env. They move into proxy.env when the Proxy starts.')"
 # A secret straight into the Secret Vault (HashiCorp), through its container: no vault CLI needed on
 # the machine, no file. The root token goes by name (-e VAULT_TOKEN), so it stays out of docker's argv.
 store_cmd() { # path-under-secret/ prompt (no single quotes)
-  printf "(printf '%s (it stays hidden): '; read -rs v; echo; [ -n \"\$v\" ] && printf %%s \"\$v\" | VAULT_TOKEN=\"\$(cat ~/.passport/onboarding/vault/root-token)\" docker exec -i -e VAULT_TOKEN %s vault kv put -mount=secret '%s' value=- >/dev/null && echo Saved. || echo 'Nothing saved. Run this again.')" "$2" "$VAULT_C" "$1"
+  printf "(printf '%s (it stays hidden): '; read -rs v; echo; [ -n \"\$v\" ] && printf %%s \"\$v\" | VAULT_TOKEN=\"\$(cat ~/.passport/onboarding/vault/root-token)\" docker exec -i -e VAULT_TOKEN %s vault kv put -mount=secret '%s' value=- >/dev/null && echo 'Saved to the Secret Vault (HashiCorp), at secret/%s.' || echo 'Nothing saved. Run this again.')" "$2" "$VAULT_C" "$1" "$1"
 }
 merge_enrollment() {
   local s=$ONB/proxy-enrollment.env id tok
@@ -117,7 +117,7 @@ vault_ui() { local hp; hp=$(docker port "$VAULT_C" 8200/tcp 2>/dev/null | head -
 
 # ---------- public API ----------
 # Before hands-on: the bootstrap key from api-key.env. After hands-on: through the
-# Proxy with the user's pointer for the passport-api-key slot, so no key is ever in hand.
+# Proxy with the user's secret reference for the passport-api-key slot, so no key is ever in hand.
 # Sets API_STATUS; the response body is in $API_BODY.
 HANDSON_EP="* $API_HOST/public/v1/*"
 api() { # METHOD PATH [JSON-BODY]
@@ -135,7 +135,7 @@ api() { # METHOD PATH [JSON-BODY]
   fi
   printf '%s' "$API_STATUS" > "$API_BODY.status"
 }
-# The pointer a request carries in {{vault:<pointer>}}: issued to this user for one slot of one
+# The secret reference a request carries in {{vault:<id>}}: issued to this user for one slot of one
 # Endpoint under their Access Grant, and listed in the client certificate. It isn't the Secret
 # Reference's ID, and a new Access Grant issues a new one, so read it fresh from the certificate.
 pointer() { # "METHOD host/path" secret-reference-name
@@ -161,9 +161,9 @@ via_proxy() { # METHOD URL BODY HEADER
   [ -s "$API_BODY" ] || printf '%s\n' "$raw" | tail -1 > "$API_BODY"
 }
 # Where the user finds a request in the Proxy console: its URL, and the Proxy's audit event for the
-# newest request that carried this pointer (null if none yet). The Proxy appends one OTLP JSON line
+# newest request that carried this secret reference (null if none yet). The Proxy appends one OTLP JSON line
 # per request to audit/audit.jsonl, after it has replied, so give it a few seconds.
-audit_events() { # pointer → one JSON line per audit event that carried it, oldest first
+audit_events() { # secret reference → one JSON line per audit event that carried it, oldest first
   local f=$ONB/audit/audit.jsonl
   [ -s "$f" ] || return 0
   jq -c --arg p "$1" '.resourceLogs[]?.scopeLogs[]?.logRecords[]?
@@ -172,7 +172,7 @@ audit_events() { # pointer → one JSON line per audit event that carried it, ol
     | {requestId: $a["passport.request_id"], outcome: $a["passport.outcome"],
        originStatus: ($a["http.response.status_code"] // null | tonumber? // null)}' "$f" 2>/dev/null
 }
-console_view() { # pointer
+console_view() { # secret reference
   local ev='' i
   for i in 1 2 3 4 5; do
     ev=$(audit_events "$1" | tail -1)
@@ -274,7 +274,7 @@ cmd_doctor() {
     case $t in
       curl) p="Calls the Passport API and downloads the CLI";;
       jq) p="Reads the Passport API's JSON replies";;
-      openssl) p="Creates the Proxy's two private keys: one signs your client certificate, one decrypts Secret References";;
+      openssl) p="Creates the Proxy's two private keys: one signs your client certificate, one decrypts Vault References";;
     esac
     if command -v "$t" >/dev/null 2>&1; then row "$t" "$p" ok; else row "$t" "$p" missing "$(pkg "$t")"; fi
   done
@@ -465,6 +465,13 @@ proxy_start() {
   done
   [ -n "$(env_get "$f" PASSPORT_PROXY_ID)" ] || die 2 proxy_id_empty "PASSPORT_PROXY_ID in $f is still empty"
   [ -n "$(env_get "$f" PASSPORT_PROXY_TOKEN)" ] || die 2 proxy_token_empty "PASSPORT_PROXY_TOKEN in $f is still empty"
+  # Its own CA name, so a machine that trusts several Passport CAs never mixes them up (with one
+  # shared name, Apple curl can pick the wrong CA). Only on a Proxy that hasn't come up yet: a new
+  # name is a new CA, which would break every trust already installed for the old one.
+  if [ -z "$(env_get "$f" PASSPORT_PROXY_CA_COMMON_NAME)" ] && ! is_done proxy; then
+    local cn; cn="passport-proxy-$(env_get "$f" PASSPORT_PROXY_ID)"
+    case $cn in *[!A-Za-z0-9._-]*) ;; *) [ ${#cn} -le 64 ] && env_set "$f" PASSPORT_PROXY_CA_COMMON_NAME "$cn";; esac
+  fi
   [ -n "$(env_get "$f" PASSPORT_PROXY_ALLOWED_TEAM_IDS)" ] || die 3 team_unknown "Team ID not known yet. Run: passport-onboard key check"
   vault_ok || die 3 vault_down "The Secret Vault (HashiCorp) isn't running. Run: passport-onboard vault up"
   env_set "$f" PASSPORT_PROXY_HEARTBEAT_ENABLED true   # older proxy.env files lack it; without it the Proxy never registers
@@ -545,12 +552,12 @@ cmd_call() {
     *) die 1 usage "passport-onboard call plan | call check | call verify";;
   esac
 }
-demo_pointer() { # refreshes the certificate, then prints the user's pointer for the demo Endpoint
+demo_pointer() { # refreshes the certificate, then prints the user's secret reference for the demo Endpoint
   [ -n "$(sget .demo.grant)" ] || die 3 demo_first "Run: passport-onboard demo apply"
   passport whoami >/dev/null 2>&1 || die 2 cli_signed_out "The Passport CLI isn't signed in. Run passport login in your own terminal tab."
   passport refresh >/dev/null 2>&1 || die 1 refresh_failed "passport refresh failed. Is the CLI signed in? Run: passport login"
   local ref; ref=$(pointer "GET $PASSPORT_DEMO_API_HOST/" demo)
-  [ -n "$ref" ] || die 1 no_pointer "Your client certificate has no pointer for GET $PASSPORT_DEMO_API_HOST/ yet. Check the Access Grant is active in the app ($PASSPORT_APP_URL), then rerun."
+  [ -n "$ref" ] || die 1 no_pointer "Your client certificate has no secret reference for GET $PASSPORT_DEMO_API_HOST/ yet. Check the Access Grant is active in the app ($PASSPORT_APP_URL), then rerun."
   printf '%s' "$ref"
 }
 call_plan() {
@@ -560,13 +567,13 @@ call_plan() {
   emit "{\"pointer\":$(js "$ref"),\"shellenv\":$(js "$SHELLENV_CMD"),\"before\":$(js "$BEFORE_CMD"),\"after\":$(js "curl -s -H 'x-demo-api-key: {{vault:$ref}}' https://$PASSPORT_DEMO_API_HOST/"),\"expected\":$(js '{"status":"authenticated","key":"sdfds**************","key_length":19}'),\"os\":$(js "$(uname -s)")}" \
     user "Run the shellenv line, then the after command, in your own terminal tab" "passport-onboard call check"
 }
-call_check() { # did the user's call reach the Proxy with the pointer, and the demo API accept the key?
+call_check() { # did the user's call reach the Proxy with the secret reference, and the demo API accept the key?
   local ref seen n ev st i
   ref=$(sget .call.pointer); [ -n "$ref" ] || die 3 plan_first "Run: passport-onboard call plan"
   seen=$(sget .call.seen); seen=${seen:-0}
   for i in 1 2 3 4 5; do n=$(audit_events "$ref" | wc -l | tr -d ' '); [ "$n" -gt "$seen" ] && break; sleep 1; done
   if [ "$n" -le "$seen" ]; then
-    emit "{\"seen\":false,\"pointer\":$(js "$ref")}" user "No call with your pointer reached the Proxy. In that tab, run the shellenv line first, then the after command again. If it answered rejected with key {{vau…, the call went straight to the API: see troubleshooting.md, 'The user's call'." "passport-onboard call check"
+    emit "{\"seen\":false,\"pointer\":$(js "$ref")}" user "No call with your secret reference reached the Proxy. In that tab, run the shellenv line first, then the after command again. If it answered rejected with key {{vau…, the call went straight to the API: see troubleshooting.md, 'The user's call'." "passport-onboard call check"
     exit 2
   fi
   ev=$(audit_events "$ref" | tail -1); st=$(printf '%s' "$ev" | jq -r '.originStatus // empty')
@@ -599,14 +606,14 @@ cmd_demo() {
     plan) emit "{\"objects\":[
       {\"type\":\"Namespace\",\"name\":\"$DEMO_NS\"},
       {\"type\":\"Resource Group\",\"name\":\"$DEMO_RG\",\"host\":\"$PASSPORT_DEMO_API_HOST\"},
-      {\"type\":\"Secret Reference\",\"name\":\"demo\",\"vaultPath\":\"secret/demo-api-key\"},
+      {\"type\":\"Vault Reference\",\"name\":\"demo\",\"vaultPath\":\"secret/demo-api-key\"},
       {\"type\":\"Endpoint\",\"method\":\"GET\",\"host\":\"$PASSPORT_DEMO_API_HOST\",\"path\":\"/\",\"slot\":\"x-demo-api-key\"},
       {\"type\":\"Access Request\",\"durationDays\":7}]}";;
     apply) demo_apply;;
     *) die 1 usage "passport-onboard demo plan | demo apply";;
   esac
 }
-# A Namespace, Resource Group, Secret Reference, Endpoint with one slot, and an approved Access Grant,
+# A Namespace, Resource Group, Vault Reference, Endpoint with one slot, and an approved Access Grant,
 # each reused by name when it exists and created otherwise; IDs go under .<prefix> in state. Sets OBJS
 # (one JSON row per object). Exits 2 when the Access Request waits on an admin.
 ensure_api() { # prefix namespace group secret vaultKey method host path slot accessType days message
@@ -622,10 +629,10 @@ ensure_api() { # prefix namespace group secret vaultKey method host path slot ac
   reused=true; [ -n "$rg" ] || { reused=false
     rg=$(create "/public/v1/namespaces/$ns/resource-groups" "$(jq -nc --arg n "$rgn" --arg d "$msg" '{name:$n,description:$d,source:"manual"}')") || die 1 api_error "Creating the Resource Group failed. $(api_err)"; }
   sset ".$p.rg = \$v" "$rg"; add "Resource Group" "$rg" $reused
-  ref=$(find_id "/public/v1/namespaces/$ns/secret-references" '.name == $v' "$sec") || die 1 api_error "Listing Secret References failed. $(api_err)"
+  ref=$(find_id "/public/v1/namespaces/$ns/secret-references" '.name == $v' "$sec") || die 1 api_error "Listing Vault References failed. $(api_err)"
   reused=true; [ -n "$ref" ] || { reused=false
-    ref=$(create "/public/v1/namespaces/$ns/secret-references" "$(jq -nc --arg n "$sec" --arg k "$vk" '{name:$n,vaultType:"hashicorp",vaultKey:$k}')") || die 1 api_error "Creating the Secret Reference failed. $(api_err)"; }
-  sset ".$p.ref = \$v" "$ref"; add "Secret Reference" "$ref" $reused
+    ref=$(create "/public/v1/namespaces/$ns/secret-references" "$(jq -nc --arg n "$sec" --arg k "$vk" '{name:$n,vaultType:"hashicorp",vaultKey:$k}')") || die 1 api_error "Creating the Vault Reference failed. $(api_err)"; }
+  sset ".$p.ref = \$v" "$ref"; add "Vault Reference" "$ref" $reused
   ep=$(find_id "/public/v1/namespaces/$ns/endpoints" ".method == \"$m\" and .host == \$v and .path == \"$pa\"" "$h") || die 1 api_error "Listing Endpoints failed. $(api_err)"
   reused=true; [ -n "$ep" ] || { reused=false
     ep=$(create "/public/v1/namespaces/$ns/endpoints" "$(jq -nc --arg m "$m" --arg h "$h" --arg pa "$pa" --arg l "$slot" --arg r "$ref" --arg g "$rg" '{method:$m,host:$h,path:$pa,secrets:[{label:$l,secretReferenceId:$r}],resourceGroupIds:[$g]}')") || die 1 api_error "Creating the Endpoint failed. $(api_err)"; }
@@ -667,8 +674,8 @@ cmd_handson() {
     plan) emit "{\"vault\":{\"mount\":\"secret\",\"path\":\"$HANDSON_PATH\",\"key\":\"value\"},\"objects\":[
       {\"type\":\"Namespace\",\"name\":\"$HANDSON_NS\"},
       {\"type\":\"Resource Group\",\"name\":\"$HANDSON_RG\",\"host\":\"$API_HOST\"},
-      {\"type\":\"Secret Reference\",\"name\":\"$HANDSON_SECRET\",\"vaultType\":\"hashicorp\",\"vaultPath\":\"$HANDSON_PATH\"},
-      {\"type\":\"Endpoint\",\"method\":\"*\",\"host\":\"$API_HOST\",\"path\":\"/public/v1/*\",\"slot\":\"Authorization\",\"slotSecretReference\":\"$HANDSON_SECRET\",\"requestHeader\":\"Authorization: Bearer {{vault:<your pointer>}}\"},
+      {\"type\":\"Vault Reference\",\"name\":\"$HANDSON_SECRET\",\"vaultType\":\"hashicorp\",\"vaultPath\":\"$HANDSON_PATH\"},
+      {\"type\":\"Endpoint\",\"method\":\"*\",\"host\":\"$API_HOST\",\"path\":\"/public/v1/*\",\"slot\":\"Authorization\",\"slotSecretReference\":\"$HANDSON_SECRET\",\"requestHeader\":\"Authorization: Bearer {{vault:<your secret reference>}}\"},
       {\"type\":\"Access Request\",\"on\":\"the Resource Group\",\"durationDays\":90}]}";;
     apply) handson_apply;;
     check) handson_check;;
@@ -704,8 +711,8 @@ handson_check() {
     rg=$(find_id "/public/v1/namespaces/$ns/resource-groups" 'true' "") || die 1 api_error "$fail ($(api_status)). $(api_err)"
     item "Resource Group in $HANDSON_NS" "$([ -n "$rg" ] && echo true || echo false)" "$rg"
     ref=$(find_id "/public/v1/namespaces/$ns/secret-references" '.name == $v' "$HANDSON_SECRET") || die 1 api_error "$fail ($(api_status)). $(api_err)"
-    item "Secret Reference $HANDSON_SECRET" "$([ -n "$ref" ] && echo true || echo false)" "$ref"
-    # Any slot label works: the Proxy swaps the pointer wherever the slot allows it.
+    item "Vault Reference $HANDSON_SECRET" "$([ -n "$ref" ] && echo true || echo false)" "$ref"
+    # Any slot label works: the Proxy swaps the secret reference wherever the slot allows it.
     ep=$(find_id "/public/v1/namespaces/$ns/endpoints" "(.method == \"*\") and .host == \$v and .path == \"/public/v1/*\" and ((.resourceGroupIds // []) | length > 0) and any(.secrets[]?; .secretReferenceId == \"$ref\")" "$API_HOST") \
       || die 1 api_error "$fail ($(api_status)). $(api_err)"
     local why=''
@@ -716,7 +723,7 @@ handson_check() {
           (if .method != "*" then "Its method is \(.method). Set it to *." else empty end),
           (if .path != "/public/v1/*" then "Its path is \(.path). Set it to /public/v1/*." else empty end),
           (if ((.resourceGroupIds // []) | length) == 0 then "It is in no Resource Group. Add it to one." else empty end),
-          (if ($ref != "" and any(.secrets[]?; .secretReferenceId == $ref)) then empty else "No slot sends the Secret Reference \($s). Add one." end)
+          (if ($ref != "" and any(.secrets[]?; .secretReferenceId == $ref)) then empty else "No slot sends the Vault Reference \($s). Add one." end)
         ] | join(" ")' "$API_BODY")
       fi
     fi
@@ -734,12 +741,12 @@ handson_check() {
   if [ "$missing" -eq 0 ]; then emit "{\"complete\":true,\"items\":[$items]}" agent "Everything is in place" "passport-onboard handson verify"
   else emit "{\"complete\":false,\"items\":[$items]}" user "$missing item(s) still missing"; exit 2; fi
 }
-handson_verify() { # the Passport API called through the Proxy with the pointer; then the key leaves the file
+handson_verify() { # the Passport API called through the Proxy with the secret reference; then the key leaves the file
   need passport
   local ref
   passport refresh >/dev/null 2>&1 || die 1 refresh_failed "passport refresh failed. Is the CLI signed in? Run passport login in your own terminal tab."
   ref=$(pointer "$HANDSON_EP" "$HANDSON_SECRET")
-  [ -n "$ref" ] || die 1 no_pointer "Your client certificate has no pointer for $HANDSON_EP yet. Check the Access Grant on $HANDSON_RG is active in the app ($PASSPORT_APP_URL), then rerun."
+  [ -n "$ref" ] || die 1 no_pointer "Your client certificate has no secret reference for $HANDSON_EP yet. Check the Access Grant on $HANDSON_RG is active in the app ($PASSPORT_APP_URL), then rerun."
   via_proxy GET "$PASSPORT_API_URL/public/v1/namespaces" "" "Authorization: Bearer {{vault:$ref}}"
   [ -n "$CLI_REAUTH" ] && die 2 cli_signed_out "The Passport CLI's sign-in expired. Run passport login in your own terminal tab."
   if [ "$API_STATUS" = 200 ] && jq -e --arg n "$HANDSON_NS" '[.data[]?.name] | index($n)' "$API_BODY" >/dev/null 2>&1; then
@@ -752,7 +759,7 @@ handson_verify() { # the Passport API called through the Proxy with the pointer;
   fi
 }
 # Rotation never touches a file: the user writes the new key straight into the Secret Vault
-# (HashiCorp) as a new version of the same secret, and the pointer stays the same.
+# (HashiCorp) as a new version of the same secret, and the secret reference stays the same.
 ROTATE_PROMPT="Open $PASSPORT_APP_URL/me/api-keys, create a new API key, copy it, and paste it here"
 handson_rotate() { # plan: remember the current version, hand over the command · check: a new version arrived
   need docker passport
@@ -781,7 +788,7 @@ handson_rotate() { # plan: remember the current version, hand over the command �
     *) die 1 usage "passport-onboard handson rotate plan | handson rotate check";;
   esac
 }
-handson_finish() { # the old key is revoked, and the same pointer still works, now with the new key
+handson_finish() { # the old key is revoked, and the same secret reference still works, now with the new key
   need docker passport
   local ver old code ref i
   ver=$(sget .handson.oldVersion); [ -n "$ver" ] || die 3 rotate_first "Run: passport-onboard handson rotate plan, then handson rotate check"
@@ -800,7 +807,7 @@ handson_finish() { # the old key is revoked, and the same pointer still works, n
     via_proxy GET "$PASSPORT_API_URL/public/v1/namespaces" "" "Authorization: Bearer {{vault:$ref}}"
     [ "$API_STATUS" = 200 ] && break; sleep 5
   done
-  [ "$API_STATUS" = 200 ] || die 1 rotate_failed "The call with your pointer still fails (HTTP $API_STATUS${PROXY_ERR:+, proxy error $PROXY_ERR}) after the Proxy's 60 s secret cache. $(api_err) See troubleshooting.md."
+  [ "$API_STATUS" = 200 ] || die 1 rotate_failed "The call with your secret reference still fails (HTTP $API_STATUS${PROXY_ERR:+, proxy error $PROXY_ERR}) after the Proxy's 60 s secret cache. $(api_err) See troubleshooting.md."
   sset '.handson.rotated = $v' true
   emit "{\"pass\":true,\"oldKeyRevoked\":true,\"pointer\":$(js "$ref"),\"samePointer\":$([ "$ref" = "$(sget .handson.pointer)" ] && echo true || echo false),\"userCall\":$(js "$(user_api_call "$ref")"),\"console\":$(console_view "$ref")}"
 }
@@ -843,7 +850,7 @@ own_plan() {
   emit "{\"vault\":{\"mount\":\"secret\",\"path\":$(js "$vp"),\"key\":\"value\"},\"objects\":[
       {\"type\":\"Namespace\",\"name\":$(js "$name")},
       {\"type\":\"Resource Group\",\"name\":$(js "$name API"),\"host\":$(js "$host")},
-      {\"type\":\"Secret Reference\",\"name\":$(js "$name-key"),\"vaultPath\":$(js "$vp")},
+      {\"type\":\"Vault Reference\",\"name\":$(js "$name-key"),\"vaultPath\":$(js "$vp")},
       {\"type\":\"Endpoint\",\"method\":$(js "$method"),\"host\":$(js "$host"),\"path\":$(js "$path"),\"slot\":$(js "$header")},
       {\"type\":\"Access Request\",\"durationDays\":30}],\"saveCmd\":$(js "$(own_store_cmd)")}" \
     user "Run the command in your own terminal tab and paste the API's key" "passport-onboard own apply"
@@ -859,18 +866,18 @@ own_apply() {
   ensure_api own "$name" "$name API" "$name-key" "$vp" "$m" "$h" "$p" "$hd" resource_endpoint 30 "Added with the passport-setup skill"
   passport refresh >/dev/null 2>&1 || die 1 refresh_failed "passport refresh failed. Is the CLI signed in? Run passport login in your own terminal tab."
   ref=$(pointer "$m $h$p" "$name-key")
-  [ -n "$ref" ] || die 1 no_pointer "Your client certificate has no pointer for $m $h$p yet. Check the Access Grant is active in the app ($PASSPORT_APP_URL), then rerun."
+  [ -n "$ref" ] || die 1 no_pointer "Your client certificate has no secret reference for $m $h$p yet. Check the Access Grant is active in the app ($PASSPORT_APP_URL), then rerun."
   sset '.own.pointer = $v' "$ref"
   sset '.own.seen = ($v | tonumber)' "$(audit_events "$ref" | wc -l | tr -d ' ')"
   emit "{\"objects\":[$OBJS],\"pointer\":$(js "$ref"),\"header\":$(js "$hd: ${s:+$s }{{vault:$ref}}"),\"shellenv\":$(js "$SHELLENV_CMD")}" \
     user "Run your usual call with the header above in place of the key" "passport-onboard own check"
 }
-own_check() { # the user's own call with the pointer: did it reach the Proxy, and what did the API answer?
+own_check() { # the user's own call with the secret reference: did it reach the Proxy, and what did the API answer?
   local ref seen n i ev st
   ref=$(sget .own.pointer); [ -n "$ref" ] || die 3 apply_first "Run: passport-onboard own apply"
   seen=$(sget .own.seen); seen=${seen:-0}
   for i in 1 2 3 4 5; do n=$(audit_events "$ref" | wc -l | tr -d ' '); [ "$n" -gt "$seen" ] && break; sleep 1; done
-  [ "$n" -gt "$seen" ] || { emit "{\"seen\":false,\"pointer\":$(js "$ref")}" user "No call with your pointer reached the Proxy. Run the shellenv line in that tab first, then the call again. Its method, host and path must match the Endpoint." "passport-onboard own check"; exit 2; }
+  [ "$n" -gt "$seen" ] || { emit "{\"seen\":false,\"pointer\":$(js "$ref")}" user "No call with your secret reference reached the Proxy. Run the shellenv line in that tab first, then the call again. Its method, host and path must match the Endpoint." "passport-onboard own check"; exit 2; }
   ev=$(audit_events "$ref" | tail -1); st=$(printf '%s' "$ev" | jq -r '.originStatus // empty')
   sset '.own.seen = ($v | tonumber)' "$n"
   case $st in

@@ -14,7 +14,7 @@ one session.
 █     █   █  ███  █   █   █      █████ ███   █   █████
 ```
 
-## It works (the user's pointer call passed, `call check`)
+## It works (the user's call with a secret reference passed, `call check`)
 
 ```text
 ███ █████    █   █  ███  ████  █   █  ████ █
