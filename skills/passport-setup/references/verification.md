@@ -3,6 +3,82 @@
 The single record of what was run, where and when. Static reading of source is
 marked as such; it isn't a test.
 
+## Third run (2026-12-01, test build 0.5.2, Linux)
+
+The same container, reset, with a new signup on production, Sonnet 5.5.
+Passed: the two-part welcome (the agent stopped after the curls), links only,
+the save commands, setup to 8/8, the pointer call, one message with the
+*It works* banner, the console login and **What next** as a list, and
+Explore's `/setup` link. Found: between two script calls in one turn, the agent
+put what it should have said only in its thinking (the session's transcript
+has those lines as `thinking`, none as text), so the user saw a one-line
+summary in place of the *Proxy live* banner, the sample API's plan, the
+Secret Vault's result and the prerequisites table. So each step now runs
+its script calls first and puts what the user must read, with any question as
+a numbered list, in the turn's last message. The user's `!` call in the chat
+went straight to the API: that shell forgets the `eval` line between
+commands, so troubleshooting gives a one-line form for it
+(`eval … && curl …`, which returned `authenticated` from the chat in the
+fourth run), only after a `!` call fails. Not run:
+`own plan/apply/check`, rotation.
+
+## Second run (2026-12-01, test build 0.5.1, Linux)
+
+The same container, reset, with a new signup on production. The
+`/plugin marketplace update` then `/plugin update` path took the installed
+0.5.0 to 0.5.1. Passed: setup to 8/8, the user's pointer call (origin 200),
+`handson apply` and `verify`. The agent (Sonnet 5.5) still went straight from a
+script call to a menu at four points (the pointer call's result, *Explore*,
+the secure-key plan, the secured key's result), although the stage copy said
+to send a message first. Its thinking summary showed instead, with the app's
+home page in place of `/setup`. So those points now end with the choices as a
+numbered list, and no menu. A key pasted as the save command itself now stops
+with `key_not_a_key`. In that container, `passport login` started the daemon
+this time, and nothing on Linux sets `HTTPS_PROXY` for new terminals. Not run:
+`own plan/apply/check`, rotation.
+
+## Run (2026-12-01, plugin 0.5.0 before release, Linux)
+
+A Debian 12 container with Docker inside, Claude Code, CLI 0.9.6 from the
+production installer, production Passport Cloud, a new signup. Passed: the
+CLI install, signup, both save commands (the two Proxy lines pasted at once),
+`proxy start` (Healthy), `demo apply`, `passport login`, the `eval` line, the
+user's curl with a pointer (`call check` found it, origin 200),
+`handson apply` and `verify` (200, `api-key.env` deleted). Found and fixed
+afterwards:
+
+- `passport daemon start` on Linux fails with
+  `cannot reach https://(unknown — run setup first)/knockknock`. The CLI's
+  check ignores the saved `http://localhost:8081`. The skill now gives
+  `--skip-vpn-check`; the CLI fix is separate.
+- The agent went straight from a script call to a menu three times (the
+  sample API's plan, the pointer call's result, the secured key's result).
+  The rule and the stage copy now put those in a message first.
+- The app's `vault kv put` command needs the `vault` CLI, which this setup
+  doesn't install, and its `read -p` fails in zsh. The skill now gives a
+  `docker exec` command (`vault store-cmd`).
+- `.api-body` was left in `~/.passport/onboarding/`; it's now deleted when
+  each command ends.
+
+Then, on macOS and in that container: the new save commands (they print where
+to get the secret, then wait) in bash and zsh through a pseudo-terminal that
+reads output as a terminal does: nothing echoed, `Saved.`, and
+`Nothing saved.` on an empty paste; the `docker exec` store command writing a
+new version into `passport-vault`; shellcheck 0.10.0; the CI smoke test.
+Not run yet: `own plan/apply/check`, `handson rotate plan/check` and `finish`
+against Passport Cloud.
+
+## Not yet run end to end (2026-12-01, plugin 0.5.0)
+
+The optional rotate path (`handson rotate`, `finish`) has not run against
+Passport Cloud yet. Checked earlier, on macOS: the script's
+syntax and the CI smoke test; `vault kv put … value=-` reading the value from
+stdin and keeping the old version (Vault 2.1.2, dev mode); the demo API's
+answers to the sample key and to an unswapped pointer; Apple's
+`/usr/bin/curl` (LibreSSL) honouring `SSL_CERT_FILE`, which fails TLS with
+`block type is not 01` when the bundle holds several Passport Proxy CAs
+named `passport-proxy`. `passport daemon shellenv` needs CLI 0.9.6.
+
 ## Run
 
 2026-11-24 · macOS (Darwin 25.5, arm64) · `/bin/bash` 3.2.57 · Docker 29.6.2 ·
@@ -19,6 +95,12 @@ marked as such; it isn't a test.
   without printing any value.
 - `proxy prepare`: creates `ca.pem`, `ref.pem`, `api-key.env`, `proxy.env`
   (all owner-only) and fills every skill-owned line of `proxy.env`.
+- The two save commands in the Proxy stage (2026-12-01, in a pseudo-terminal,
+  zsh and macOS `/bin/bash` 3.2): nothing is echoed but `Saved.`; the files
+  come out mode 600, new or overwritten; the two-line paste works with or
+  without a trailing newline. `proxy start` moves the two lines into
+  `proxy.env` and deletes `proxy-enrollment.env`; a token-only paste stops
+  with `enrollment_paste_bad`.
 - `proxy start` with an earlier Proxy image and a fake enrollment token: the
   Proxy starts as the host user, reads its keys from the read-only mount and
   its settings from `proxy.env`, reaches Passport Cloud, and is refused with

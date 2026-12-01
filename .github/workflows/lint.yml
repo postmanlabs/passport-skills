@@ -22,10 +22,14 @@ jobs:
           S="$SKILL/scripts/passport-onboard"
           "$S" status | jq -e '.ok and .data.next == "welcome"'
           "$S" mark welcome | jq -e '.data.marked == "welcome"'
-          [ "$("$S" status --line)" = "[#---------] 1/10 done · next: Choose your setup" ]
+          [ "$("$S" status --line)" = "[#-------] 1/8 done · next: Choose your setup" ]
           "$S" demo plan | jq -e '.data.objects | length == 5'
           "$S" handson plan | jq -e '.data.objects[3].path == "/public/v1/*"'
+          "$S" own plan --name stripe --host api.stripe.com --method get --path '/v1/*' --header Authorization --scheme Bearer \
+            | jq -e '.data.objects[3].method == "GET" and (.data.saveCmd | contains("docker exec -i -e VAULT_TOKEN"))'
+          "$S" vault store-cmd secret/data/x/y | jq -e '.data.path == "secret/x/y"'
           set +e
+          "$S" own plan --name passport-proxy-local-e2e --host a --path /x --header h >/dev/null; [ $? -eq 1 ] || exit 1
           "$S" mark nope >/dev/null; [ $? -eq 1 ] || exit 1
           "$S" proxy prepare >/dev/null; [ $? -eq 3 ] || exit 1
           "$S" key check >/dev/null; [ $? -eq 3 ] || exit 1
@@ -46,6 +50,8 @@ jobs:
           done
           [ "$(jq -r .version .claude-plugin/plugin.json .codex-plugin/plugin.json .cursor-plugin/plugin.json | sort -u | wc -l)" -eq 1 ] \
             || fail "plugin.json versions differ"
+          [ "$(sed -n 's/^PASSPORT_SKILLS_VERSION=//p' shared/urls.env)" = "$(jq -r .version .claude-plugin/plugin.json)" ] \
+            || fail "shared/urls.env PASSPORT_SKILLS_VERSION must match plugin.json's version"
       - name: Entry points exist
         run: |
           for f in AGENTS.md "$SKILL/SKILL.md" "$SKILL/references/stages.md" "$SKILL/references/welcome.md" \

@@ -10,7 +10,7 @@ One `passport` plugin, two skills:
 
 | Skill | Use it to | Starts when |
 |---|---|---|
-| [`passport-setup`](skills/passport-setup/SKILL.md) | Set up a Passport Proxy and a Secret Vault (HashiCorp) in Docker on your machine, verify secret resolution with a sample API, then protect your first API | you say **`setup passport`** |
+| [`passport-setup`](skills/passport-setup/SKILL.md) | Set up a Passport Proxy and a Secret Vault (HashiCorp) in Docker on your machine, then call a sample API with a pointer in place of its key; optionally, secure one of your own APIs the same way, and move your Passport API key into the vault and rotate it | you say **`setup passport`** |
 | [`passport-public-api`](skills/passport-public-api/SKILL.md) | Register APIs and manage credentials (Secret References, bindings, access requests) through the Passport public API | a task needs an API credential instead of a `.env` file |
 
 `passport-public-api` assumes Passport is already set up; if it isn't, it points back to `passport-setup`.
@@ -31,9 +31,11 @@ If your Claude Code doesn't recognise `--marketplace`, use
 `/plugin install passport@passport-skills`.
 
 **Already have it installed?** Marketplace manifests are cached, so refresh before updating:
-`/plugin marketplace update postmanlabs/passport-skills`, then `/plugin update passport` (Codex:
+`/plugin marketplace update passport-skills`, then `/plugin update passport@passport-skills` (Codex:
 `codex plugin marketplace update postmanlabs/passport-skills`; `npx skills add` re-run pulls the
-latest). 0.4.0 replaces the old step-by-step guides and drops the AWS path.
+latest). 0.4.0 replaces the old step-by-step guides and drops the AWS path. 0.5.0 ends setup with
+your own curl call made with a pointer, needs Passport CLI 0.9.6, and makes securing your Passport
+API key an optional step (passport-public-api needs it).
 
 **Coming from 0.3.x:**
 - Set up on AWS? 0.4.0 can't remove it. Use the old guide's
@@ -59,7 +61,8 @@ The agent reads `AGENTS.md`, which points it at the right skill. The stage-by-st
 - A Passport account; the skill helps you sign up. You need to be a team admin; a new signup is one.
 
 ## Safety
-Secrets never go in the chat: you paste them into files on your machine or into the Secret Vault (HashiCorp) UI.
+Secrets never go in the chat: you save them into files on your machine with a command in your own
+terminal that doesn't show them, or into the Secret Vault (HashiCorp) UI.
 The skill never reads the CLI's `passportrc`, never approves its own access requests, shows its plan
 before creating anything, and never deletes anything it didn't make.
 
