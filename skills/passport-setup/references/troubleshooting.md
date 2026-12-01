@@ -76,6 +76,7 @@ it printed.
 | They saw | Cause / fix |
 |---|---|
 | `{"status":"rejected","key":"{{vau…"` | The call went straight to the API, past the Proxy: that tab has no `HTTPS_PROXY`. Run `eval "$(passport daemon shellenv)"` in it, then the call again. |
+| The same, from a `!` command in the agent's chat | The chat's shell forgets the `eval` line between commands. Give one command with both: `! eval "$(passport daemon shellenv)" && <data.after>`. Then say that it needs no `eval` later in a Claude started from a terminal that has Passport: on macOS, once the terminal app has restarted; on Linux, once the line is in `~/.bashrc` and the terminal is new. |
 | `Passport daemon is not running` from the `eval` line | `passport daemon start --skip-vpn-check` (Linux needs it after every reboot), then the `eval` line again. |
 | `cannot reach https://(unknown — run setup first)/knockknock` from `passport daemon start` | Not a setup problem: CLI 0.9.6's pre-start check calls the wrong address for a Proxy on this machine. Run `passport daemon start --skip-vpn-check`. |
 | `curl: (35)` or `curl: (60)`, a certificate or TLS error, such as `block type is not 01` | curl doesn't trust the Proxy's certificate for the API. Most often the machine already trusts another Passport Proxy's CA with the same name, `passport-proxy`, and curl picks the wrong one. Fix for this call: add `--cacert ~/.passport/ca.pem` to the command. To fix it for good, remove the old Passport CAs from the system trust store. |

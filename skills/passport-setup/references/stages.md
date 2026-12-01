@@ -229,15 +229,7 @@ first curl in it, at `secret/demo-api-key`."**
    <data.after>
    ```
 
-   **You get the same answer: `<data.expected>`. To run it from this chat
-   instead, put both lines in one command, because this chat's shell forgets
-   the `eval` between commands:**
-
-   ```text
-   ! eval "$(passport daemon shellenv)" && <data.after>
-   ```
-
-   Then, in two sentences:
+   **You get the same answer: `<data.expected>`."** Then, in two sentences:
    **"Your command held only `{{vault:<data.pointer>}}`. The Proxy swapped in
    the real key on the way to the API; it runs in Docker here, and in your
    own cluster in production. Only the Proxy and the Secret Vault
@@ -252,7 +244,8 @@ first curl in it, at `secret/demo-api-key`."**
      your pointer."** Then **What next**, in the same message.
    - `seen: false`: relay `next.say`. If they saw `"status":"rejected"` with
      `"key":"{{vau…"`, the call went straight to the API: the `eval` line
-     wasn't run in that tab.
+     wasn't run in that tab. If they ran it with `!` in this chat:
+     `troubleshooting.md`, "The user's call".
    - Still failing: `passport-onboard call verify` makes the same call
      through the Proxy from here. If it passes, the Proxy works and the
      problem is in their terminal: `troubleshooting.md`, "The user's call".

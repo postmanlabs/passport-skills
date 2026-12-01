@@ -17,8 +17,9 @@ Secret Vault's result and the prerequisites table. So each step now runs
 its script calls first and puts what the user must read, with any question as
 a numbered list, in the turn's last message. The user's `!` call in the chat
 went straight to the API: that shell forgets the `eval` line between
-commands, so the step now gives a one-line form for it
-(`eval … && curl …`, which returned `authenticated` in a fresh shell there). Not run:
+commands, so troubleshooting gives a one-line form for it
+(`eval … && curl …`, which returned `authenticated` from the chat in the
+fourth run), only after a `!` call fails. Not run:
 `own plan/apply/check`, rotation.
 
 ## Second run (2026-12-01, test build 0.5.1, Linux)
