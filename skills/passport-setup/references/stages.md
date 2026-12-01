@@ -9,11 +9,11 @@ from a list. Every stage message starts with the progress line from
 Words in **bold quotes** are copy to show as written. Everything else is
 guidance for you.
 
-Only the last message of your turn reaches the user in full. Text you write
-after a tool call, with another tool call after it, shows only as a one-line
-summary, and a menu shows only its question. So run a step's script calls
-first, then send one message, last in the turn, with everything the step says
-to show (a banner, a table, a link, a command). When that message asks
+Between two script calls in one turn, agents tend to only think what a step
+says to show, and never send it; the user sees a one-line summary of the
+thought. A menu shows only its question. So run a step's script calls first,
+then send one message, last in the turn, with everything the step says to
+show (a banner, a table, a link, a command). When that message asks
 something, ask it as *choices as a list*: a numbered list at its end, then
 wait. Use the menu tool only where a step says *menu*. Milestone banners are
 in `references/banners.md`.
@@ -143,8 +143,10 @@ first curl in it, at `secret/demo-api-key`."**
    `demo plan` straight away: one message holds the *Proxy live* banner, then
    **"Your Proxy is registered and Healthy. Its console, at
    `<data.consoleUrl>`, lists every request it allows or refuses; I'll show
-   you your first one there after the sample API call."**, then the sample
-   API's plan. If `data.cloudStatus` is null, Passport Cloud couldn't be
+   you your first one there after the sample API call. Sign in with
+   username `admin` and password `passport-local`; both are in
+   `~/.passport/onboarding/proxy.env`, under *Proxy console*, which also says
+   how to change the password."**, then the sample API's plan. If `data.cloudStatus` is null, Passport Cloud couldn't be
    asked: read `data.logs`, say in one line whether the Proxy looks
    registered, and ask them to check it shows Healthy in the app. On an error
    that has `error.logs`, read them and tell the user in one or two lines what

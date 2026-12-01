@@ -35,9 +35,9 @@ is in `references/stages.md`; follow it in order.
    deletes it in the app), not a Docker container without this skill's label,
    not a Passport object. The script reuses objects by name and deletes none.
 5. **Show the plan before creating anything,** and install a tool only after
-   the user says yes. Only your turn's last message shows in full: put the
-   plan, or any result a stage says to show, there, after the script calls,
-   and ask with a numbered list in it. Commands that need `sudo`, and the Passport CLI
+   the user says yes. Put the plan, or any result a stage says to show, in
+   your turn's last message, after the script calls, and ask with a numbered
+   list in it. Commands that need `sudo`, and the Passport CLI
    installer, the user runs in their own terminal.
 6. **What the user types is always a real tool:** the Passport app, the
    Secret Vault (HashiCorp) UI, their editor, `passport`, `docker`, an installer. Never
@@ -89,10 +89,10 @@ paste raw JSON at the user. State lives in `~/.passport/onboarding/state.json`.
 
 ## Stages
 
-Start every stage message with the progress line (`status --line`). Text
-between two tool calls in one turn shows only as a summary line, so run the
-step's script calls first and put what the user must read in the turn's last
-message. Where `stages.md` says *choices as a list*, end that message with a
+Start every stage message with the progress line (`status --line`). A
+message meant for between two script calls tends to end up only as thinking,
+which the user never sees, so run the step's script calls first and put what
+the user must read in the turn's last message. Where `stages.md` says *choices as a list*, end that message with a
 numbered list and wait for the reply. Use your menu tool (in Claude Code,
 `AskUserQuestion`: 2–4 options, header ≤ 12 characters) only where it says
 *menu*. Never open a browser; show links.
