@@ -35,12 +35,9 @@ curl -s -H 'x-demo-api-key: sdfdsfdsfsdfdfsdfds' https://<PASSPORT_DEMO_API_HOST
 ```
 
 It answers `{"status":"authenticated",…}`. It's a public sample key, so it's
-safe to run. At the end, you run the same call like this, with a pointer to
-the key in place of the key:
-
-```bash
-curl -s -H 'x-demo-api-key: {{vault:<your pointer>}}' https://<PASSPORT_DEMO_API_HOST>/
-```
+safe to run. By the end of this setup, you run the same call with a secret
+reference, `{{vault:…}}`, where the key is now: the key itself is never in
+your command or your shell history.
 
 **Tell me what it printed, or say skip.**
 
@@ -51,6 +48,9 @@ curl -s -H 'x-demo-api-key: {{vault:<your pointer>}}' https://<PASSPORT_DEMO_API
 Then ask the setup-type question (`stages.md`, Choose your setup).
 
 ---
+
+**Here's how Passport makes that call work without the key in it, and then
+the plan.**
 
 ```text
 ┌─ 🟦 YOUR MACHINE ────────────────────────┐
@@ -72,7 +72,7 @@ Then ask the setup-type question (`stages.md`, Choose your setup).
     Target API
 ```
 
-🟦 Your machine holds only pointers. 🟩 Your network is the only place the
+🟦 Your machine holds only secret references. 🟩 Your network is the only place the
 real key is used: the Proxy fetches it from the Secret Vault. 🟨 Passport
 Cloud holds the rules, never a secret. Here, the Proxy and the Secret Vault
 (HashiCorp Vault) run in Docker on this machine. In production, the Proxy
@@ -86,8 +86,8 @@ The steps:
   You save a Passport API key and the Proxy's ID from the app.
 - **Register the sample API**: I tell Passport about the call above and its
   key.
-- **Sign in and call it with a pointer**: you sign in to the Passport CLI in
-  your tab, then run the same call with a pointer.
+- **Sign in and call it with a secret reference**: you sign in to the Passport CLI in
+  your tab, then run the same call with a secret reference.
 
 After that, you can explore in the app, protect your Passport API key the
 same way, or secure one of your own APIs. You can stop after any step and

@@ -42,9 +42,9 @@ don't retry silently. What has been tested is in `verification.md`.
 | `vault_write` | Writing the key into the Secret Vault (HashiCorp) failed | `vault up`, then rerun the step. |
 | `same_key` | Rotating: the key the user stored is the one the Secret Vault already had | The user creates a new key in the app and runs the command in the hint again. |
 | `saved: false` (`own apply`, `handson rotate check`) | The user's store command hasn't written the key to the Secret Vault yet: not run, nothing pasted, or the Secret Vault was stopped | Give `data.saveCmd` again; `Nothing saved.` means the paste was empty. |
-| `rotate_failed` | After rotating, the pointer call still fails after the Proxy's 60 s secret cache | The new key may be wrong or revoked: rotate again with a fresh key. |
+| `rotate_failed` | After rotating, the call with the secret reference still fails after the Proxy's 60 s secret cache | The new key may be wrong or revoked: rotate again with a fresh key. |
 | `grant_missing` | Approved, but the Access Grant isn't visible yet | Wait a minute; rerun `demo apply` (or `handson apply`). |
-| `no_pointer` | The client certificate has no pointer for the Endpoint, even after `passport refresh`: no active Access Grant covers it yet | Check the Access Grant in the app (pending, expired, or on another Resource Group), then rerun. |
+| `no_pointer` | The client certificate has no secret reference for the Endpoint, even after `passport refresh`: no active Access Grant covers it yet | Check the Access Grant in the app (pending, expired, or on another Resource Group), then rerun. |
 | `demo_failed`, `handson_failed` | The call through the Proxy didn't pass | See **Calls through the Proxy**, using the HTTP status and proxy error in the hint. |
 | `api_error` | The public API returned an unexpected status, or no reply at all (status `000`: network or VPN) | Show the status and its `code`; don't retry. |
 
@@ -52,10 +52,10 @@ don't retry silently. What has been tested is in `verification.md`.
 
 | Symptom | Cause / fix |
 |---|---|
-| `502` with `x-passport-proxy-error: unsupported-vault-type` | The Secret Reference's vault type isn't one this Proxy reads. Use HashiCorp. |
+| `502` with `x-passport-proxy-error: unsupported-vault-type` | The Vault Reference's vault type isn't one this Proxy reads. Use HashiCorp. |
 | `x-passport-proxy-error: missing-ref` or `unauthorized` | No Access Grant covers this `METHOD host/path`, or the certificate predates the grant: `passport refresh`. |
 | `x-passport-proxy-error: vault-error` | The Secret Vault (HashiCorp) is down or locked: `vault up`. |
-| Demo API answers 401 with `"key":"{{vau…"` | The pointer arrived unchanged: the request skipped the Proxy (old terminal without `HTTPS_PROXY`, or a `NO_PROXY` host), or it carried a Secret Reference's ID or name instead of the pointer from `passport whoami --json`. |
+| Demo API answers 401 with `"key":"{{vau…"` | The secret reference arrived unchanged: the request skipped the Proxy (old terminal without `HTTPS_PROXY`, or a `NO_PROXY` host), or it carried a Vault Reference's ID or name instead of the secret reference from `passport whoami --json`. |
 | `not authorized for vault refs` though the grant exists | The Endpoint `host` was stored with a port. Recreate it with a bare host, then `passport refresh`. |
 | `failed to decrypt vault reference: <uuid>` | The Reference was encrypted for another Proxy. Create it again now that yours is the team's Proxy. |
 | Secret value empty or not found | The Secret Vault path or key is wrong: path relative to `secret/`, value under the key `value`. `vault check <path>` reports both. |
@@ -79,7 +79,7 @@ it printed.
 | The same, from a `!` command in the agent's chat | The chat's shell forgets the `eval` line between commands. Give one command with both: `! eval "$(passport daemon shellenv)" && <data.after>`. Then say that it needs no `eval` later in a Claude started from a terminal that has Passport: on macOS, once the terminal app has restarted; on Linux, once the line is in `~/.bashrc` and the terminal is new. |
 | `Passport daemon is not running` from the `eval` line | `passport daemon start --skip-vpn-check` (Linux needs it after every reboot), then the `eval` line again. |
 | `cannot reach https://(unknown — run setup first)/knockknock` from `passport daemon start` | Not a setup problem: CLI 0.9.6's pre-start check calls the wrong address for a Proxy on this machine. Run `passport daemon start --skip-vpn-check`. |
-| `curl: (35)` or `curl: (60)`, a certificate or TLS error, such as `block type is not 01` | curl doesn't trust the Proxy's certificate for the API. Most often the machine already trusts another Passport Proxy's CA with the same name, `passport-proxy`, and curl picks the wrong one. Fix for this call: add `--cacert ~/.passport/ca.pem` to the command. To fix it for good, remove the old Passport CAs from the system trust store. |
+| `curl: (35)` or `curl: (60)`, a certificate or TLS error, such as `block type is not 01` | curl doesn't trust the Proxy's certificate for the API. Most often the machine already trusts another Passport Proxy's CA with the same name, and curl picks the wrong one. A Proxy this setup starts names its CA `passport-proxy-<Proxy ID>` (`PASSPORT_PROXY_CA_COMMON_NAME` in `proxy.env`); older Proxies, and ones set up on this machine before, all use `passport-proxy`. Fix for this call: add `--cacert ~/.passport/ca.pem` to the command. To fix it for good, remove the old Passport CAs from the system trust store. |
 | `curl: (56)` or `502` | The daemon reached the Proxy and failed. `call verify` tells whether the Proxy works; then **Calls through the Proxy**. |
 | The right answer, but `call check` doesn't see it | The call went through another Proxy, such as one a team admin set up on this machine before. `passport whoami` names the Proxy the CLI uses. |
 
@@ -92,7 +92,7 @@ credentials.
 
 ## Proxy keys lost
 
-`~/.passport/onboarding/keys/ref.pem` decrypts every Secret Reference made
+`~/.passport/onboarding/keys/ref.pem` decrypts every Vault Reference made
 for this Proxy. If it was deleted or changed, Passport Cloud refuses the Proxy
 (`409`) and old References can't be decrypted. Explain this and stop: there's
 no automatic fix. The user can delete the Proxy Configuration in the app and

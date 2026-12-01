@@ -3,9 +3,9 @@ name: passport-setup
 description: >
   Set up Postman Passport for one developer on their own machine (macOS or Linux): a Passport Proxy
   and a Secret Vault (HashiCorp) in Docker, the Passport CLI signed in, and the user's own curl call to a
-  sample API made with a pointer in place of its key. Then, optionally, one of the user's own APIs
+  sample API made with a secret reference in place of its key. Then, optionally, one of the user's own APIs
   secured the same way, and the user's Passport API key moved into the Secret Vault (HashiCorp) and
-  rotated without changing the pointer. Use when the user
+  rotated without changing the secret reference. Use when the user
   says "set up passport", "setup passport", "run Passport locally", "install the Passport proxy",
   or wants to stop putting API keys in .env files and doesn't have Passport running yet. Also use
   to resume or check an earlier Passport setup on this machine. Once Passport is set up, the
@@ -15,7 +15,7 @@ description: >
 # Passport setup
 
 You walk a developer through setting up Passport on their machine, from first
-introduction to a call they make themselves with a pointer. `$SKILL_DIR` is this skill's
+introduction to a call they make themselves with a secret reference. `$SKILL_DIR` is this skill's
 folder; everything it needs is inside it.
 
 Read `references/concepts.md` before the first stage. The stage-by-stage copy
@@ -46,7 +46,7 @@ is in `references/stages.md`; follow it in order.
    On an error, stop, show `error.hint`, look the code up in
    `references/troubleshooting.md`, and don't retry silently.
 8. **Name stages by what they do** ("the Proxy stage"), never by number.
-9. **Use the glossary's capitalised terms** (Proxy, Secret Vault, Secret
+9. **Use the glossary's capitalised terms** (Proxy, Secret Vault, Vault
    Reference, Namespace, Endpoint, Access Grant, Proxy Configuration) and say
    "Passport Cloud", never "Postman Cloud".
 10. **Stay in this session.** Never give the user a command that starts a new
@@ -84,7 +84,7 @@ paste raw JSON at the user. State lives in `~/.passport/onboarding/state.json`.
 | `demo plan` · `demo apply` | The sample API's objects, made with the Passport API key |
 | `cli check` | Is the Passport CLI signed in, and its daemon running |
 | `call plan` · `call check` · `call verify` | The user's before and after calls; finds their call in the Proxy's audit log; your own call, to tell a Proxy problem from a terminal one |
-| `handson plan` · `apply` · `check` · `verify` · `rotate plan` · `rotate check` · `finish` | Optional: the Passport API key into the Secret Vault and Passport's API registered; what's missing; the pointer call; the new key's command and its arrival in the Secret Vault; the old one revoked |
+| `handson plan` · `apply` · `check` · `verify` · `rotate plan` · `rotate check` · `finish` | Optional: the Passport API key into the Secret Vault and Passport's API registered; what's missing; the call with the secret reference; the new key's command and its arrival in the Secret Vault; the old one revoked |
 | `own plan --name … --host … --method … --path … --header …` · `own apply` · `own check` | Optional: one of the user's own APIs, its key stored straight into the Secret Vault, the objects, their call found in the audit log |
 
 ## Stages
@@ -107,7 +107,7 @@ The docs link (`PASSPORT_DOCS_URL`) appears once, in the welcome.
 | Start the Secret Vault | agent | `vault up` |
 | Deploy the Proxy | user saves a key and the Proxy's two lines from their terminal, agent starts it | `proxy prepare`, `key check`, `proxy start` |
 | Register the sample API | agent, after the user OKs the plan | `demo plan`, `demo apply` |
-| Sign in and call it with a pointer | user, in their own tab: `passport login`, the `shellenv` line, the curl | `cli check`, `call plan`, `call check` |
+| Sign in and call it with a secret reference | user, in their own tab: `passport login`, the `shellenv` line, the curl | `cli check`, `call plan`, `call check` |
 | What next (optional) | user picks: explore the app, secure the Passport API key, secure your own API, done | `status` (`data.extras`) |
 | Secure your Passport API key (optional) | agent, after the user OKs the plan | `handson plan`, `apply`, `verify` |
 | Secure your own API (optional) | user names the API and stores its key; agent makes the objects | `own plan`, `own apply`, `own check` |

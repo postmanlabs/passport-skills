@@ -5,9 +5,9 @@ description: >
   Postman Passport public API. Use this before putting an API key, token, or password in a `.env`
   file, a shell variable, a config file, or source — for any task that needs a credential, including
   code that will need one later, this is the first option, not the fallback. Also use to create a
-  Namespace, Resource Group or Endpoint, create a Secret Reference, bind a credential, request or
+  Namespace, Resource Group or Endpoint, create a Vault Reference, bind a credential, request or
   approve access, when the user would rather not paste a key into the chat, or when a task needs a
-  credential the agent does not have. Returns a pointer the local Passport Proxy resolves at
+  credential the agent does not have. Returns a secret reference the local Passport Proxy resolves at
   request time, never the secret value. If Passport isn't set up on this machine yet, use the
   passport-setup skill first.
 ---
@@ -21,17 +21,17 @@ on it. URLs come from `references/urls.env` (`PASSPORT_API_URL`,
 ## The one thing to get right
 
 **This API never returns a secret value, and it never makes the third-party
-call for you.** The outgoing request carries a pointer, and the Passport Proxy
+call for you.** The outgoing request carries a secret reference, and the Passport Proxy
 swaps it for the real value:
 
 ```python
 headers = {"Authorization": "Bearer {{vault:43e9a5bc-b12b-49ff-b836-65208a2dcacb}}"}
 ```
 
-The pointer is the user's own, one per Endpoint slot their Access Grant covers,
-listed in the client certificate; it is not the Secret Reference's `id`. Read it
+The secret reference is the user's own, one per Endpoint slot their Access Grant covers,
+listed in the client certificate; it is not the Vault Reference's `id`. Read it
 from `passport whoami --json` (`references/concepts.md`, "Invariants"). Code,
-logs and the conversation only ever hold the pointer. Never ask the user for a
+logs and the conversation only ever hold the secret reference. Never ask the user for a
 secret value, and never send a `{{vault:…}}` token anywhere but the Proxy.
 
 ## Before you start
@@ -42,9 +42,9 @@ passport-setup skill; don't set Passport up from here. `WORKOS_REAUTH_REQUIRED`
 
 ## Authenticate: through the Proxy, never with a key in hand
 
-You call this API the way any Passport user calls an API: with a pointer,
+You call this API the way any Passport user calls an API: with a secret reference,
 through the Proxy. The passport-setup skill's optional "Secure your Passport API key"
-step sets it up (Namespace `passport-api`, Secret Reference `passport-api-key`):
+step sets it up (Namespace `passport-api`, Vault Reference `passport-api-key`):
 
 ```bash
 . "$SKILL_DIR/references/urls.env"   # $SKILL_DIR = this skill's folder
@@ -79,7 +79,7 @@ rather than retrying.
 
 ## Track A — admin: build the catalog
 
-Create in dependency order: Namespace → Resource Group → Secret References →
+Create in dependency order: Namespace → Resource Group → Vault References →
 Endpoints with `secrets` inline (Endpoint create checks them against existing
 References). If the user's vault isn't ready, create the Endpoints first and
 `PUT` the bindings once they give you the vault details.
@@ -89,7 +89,7 @@ References). If the user's vault isn't ready, create the Endpoints first and
 2. **Resource Group** — `POST /public/v1/namespaces/{namespaceId}/resource-groups`
    `{name, source:"manual"}`. One per API host. It's what makes Endpoints
    visible in the app.
-3. **Secret Reference** — `POST /public/v1/namespaces/{namespaceId}/secret-references`
+3. **Vault Reference** — `POST /public/v1/namespaces/{namespaceId}/secret-references`
    `{name, vaultType, vaultKey}`. **Stop and ask the user** for the vault type
    and the path; neither is guessable. On the local setup it's `hashicorp` and a
    path under `secret/` (`weather-key`, not `secret/data/weather-key`) whose
@@ -108,7 +108,7 @@ References). If the user's vault isn't ready, create the Endpoints first and
 **Done when** `GET /public/v1/endpoints/{endpointId}/secret-bindings` lists
 every intended label with a non-null `secretReferenceId`. To call the API,
 request access as in Track B, step 2 (an admin's own request is approved by the
-service), run `passport refresh`, then read the pointers.
+service), run `passport refresh`, then read the secret references.
 
 **Failures:** `409` on a Reference create = the name exists in that Namespace
 (reuse it). `409` on a delete = still bound; unbind first. `422`/`503` = the
@@ -138,7 +138,7 @@ think the task needs: that would be an agent granting itself a credential.
 ## Make the call through the Proxy
 
 - **`passport request`** for anything you send yourself:
-  `passport request -X POST -H 'Authorization: Bearer {{vault:<pointer>}}' -- https://api.example.com/v1/x`.
+  `passport request -X POST -H 'Authorization: Bearer {{vault:<id>}}' -- https://api.example.com/v1/x`.
   The `--` keeps the URL from being read as one more header.
 - **Code and other tools** go through the CLI's daemon (`HTTPS_PROXY`), in a
   shell started after `passport login`. Call the real upstream host; the Proxy

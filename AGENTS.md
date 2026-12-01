@@ -3,10 +3,10 @@
 This repository is the **Postman Passport** skills, shipped as one `passport` plugin with two skills,
 each self-contained in its own folder under `skills/`:
 - `skills/passport-setup/` — set up Passport on this machine (a Proxy and a Secret Vault (HashiCorp) in Docker,
-  macOS and Linux), the user calls a sample API with a pointer in place of its key; then, optionally,
+  macOS and Linux), the user calls a sample API with a secret reference in place of its key; then, optionally,
   one of their own APIs is secured the same way, and their Passport API key moves into the Secret
   Vault and is rotated.
-- `skills/passport-public-api/` — once Passport is set up, register APIs and manage credentials (Secret
+- `skills/passport-public-api/` — once Passport is set up, register APIs and manage credentials (Vault
   References, bindings, access requests) through the Passport public API.
 
 ## Trigger
@@ -14,7 +14,7 @@ When the user says **"setup passport"** (or similar: "set up the Passport proxy"
 read `skills/passport-setup/SKILL.md` and follow it. In a clone, `$SKILL_DIR` in a skill means the
 absolute path of that skill's folder.
 
-When a task needs an API credential — registering APIs, creating Secret References or bindings,
+When a task needs an API credential — registering APIs, creating Vault References or bindings,
 requesting or approving access, or storing a key through Passport instead of a `.env` file — read
 `skills/passport-public-api/SKILL.md` and follow it. It assumes Passport is already set up; if it isn't,
 it points back to `passport-setup`.
@@ -39,7 +39,7 @@ it points back to `passport-setup`.
   `references/verification.md` (not inline "verified on" notes). Link to the home instead of copying it.
 - **The user only types real tools** (the Passport app, the Secret Vault (HashiCorp) UI, `passport`, `docker`, an
   editor). `scripts/passport-onboard` is the agent's; never hand it to the user.
-- **Point at a file and a heading or step**, and update every pointer when you rename. Paths inside a
+- **Point at a file and a heading or step**, and update every reference to it when you rename. Paths inside a
   skill are relative to its folder. CI checks that every `references/`, `scripts/` and `templates/` path
   mentioned in a `.md` file exists in `skills/passport-setup/`.
 - **Shell must run in bash 3.2** (macOS `/bin/bash`): no associative arrays, `mapfile` or `${x,,}`.
