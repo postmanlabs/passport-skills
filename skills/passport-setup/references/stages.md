@@ -1,8 +1,12 @@
 # Stages
 
-Eight stages in order, then **What next**: optional extras the user picks
-from a list. Every stage message starts with the progress line from
-`passport-onboard status --line`. Values in `<angle brackets>` come from
+Eight stages in order, then **Where to go from here**: optional extras the
+user picks from a list. The user sees the stages as three steps: **Get
+ready** (Welcome to Sign in to the app), **Get the Proxy live** (the Secret
+Vault and the Proxy) and **Make your first call** (the sample API and the
+call). Talk about those three steps, never "8 stages" or a stage's number.
+Every stage message starts with the progress line from
+`passport-onboard status --line`, which counts the three steps. Values in `<angle brackets>` come from
 `references/urls.env` or from the script's JSON output. The script is always
 `"$SKILL_DIR/scripts/passport-onboard"`; the user never runs it.
 
@@ -244,12 +248,12 @@ first curl in it, at `secret/demo-api-key`."**
    (HashiCorp) hold the key: not your terminal, your shell history, or me."**
 5. When they say done: `passport-onboard call check`. It looks for their call
    in the Proxy's audit log.
-   - `pass: true`: one message, which also holds **What next**. Start it with
+   - `pass: true`: one message, which also holds **Where to go from here**. Start it with
      the *It works* banner, then: **"The Proxy saw your call: it carried only
      your secret reference, and the sample API got the real key. Open the Proxy's
      console to see it: `<data.console.url>`, username `admin`, password
      `passport-local`. Your call is under *Activity*; its *Resolved refs* is
-     your secret reference."** Then **What next**, in the same message.
+     your secret reference."** Then **Where to go from here**, in the same message.
    - `seen: false`: relay `next.say`. If they saw `"status":"rejected"` with
      `"key":"{{vau…"`, the call went straight to the API: the `eval` line
      wasn't run in that tab. If they ran it with `!` in this chat:
@@ -258,7 +262,7 @@ first curl in it, at `secret/demo-api-key`."**
      through the Proxy from here. If it passes, the Proxy works and the
      problem is in their terminal: `troubleshooting.md`, "The user's call".
 
-## What next — optional, the user picks
+## Where to go from here — optional, the user picks
 
 *Choices as a list*: never the menu tool here. Say **"Passport is set up.
 Everything from here is optional. Pick one:"**, then these as a numbered
@@ -389,7 +393,7 @@ The same thing the sample API showed, for an API the user really calls.
 5. In the same message, *choices as a list*: **"Rotating the key shows what
    the secret reference is for: the key changes, and your secret reference doesn't. Rotate it
    now? 1. Rotate the key now 2. Not now"**, and wait. On *Not now*, show the
-   **What next** list.
+   **Where to go from here** list.
 
 ## Rotate the key — optional
 
@@ -427,7 +431,7 @@ of the same secret. No file is involved.
    **Your secret reference didn't change, so nothing that uses it had to change. With
    Passport, you rotate a key in the Secret Vault, never in code or config.
    And no Passport API key is on this machine any more: this machine, and I,
-   use Passport's API through the Proxy alone."** Then the **What next**
+   use Passport's API through the Proxy alone."** Then the **Where to go from here**
    list.
 
 ## Coming back
@@ -437,7 +441,7 @@ When `status` shows `data.resume: true`:
 1. Run `passport-onboard doctor` first; things change between sessions.
 2. Show the progress line and the check results, then *choices as a list*:
    **"1. Continue from <next stage> 2. Stop for now"**.
-3. Everything done: show the check results, then the **What next** list (the
+3. Everything done: show the check results, then the **Where to go from here** list (the
    same four, the same numbers), plus a fifth, **"5. Run the call with your
    secret reference again"** (`call plan`, then the user runs `data.after`). Never just say "already
    set up".

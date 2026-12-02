@@ -109,7 +109,7 @@ The docs link (`PASSPORT_DOCS_URL`) appears once, in the welcome.
 | Deploy the Proxy | user saves a key and the Proxy's two lines from their terminal, agent starts it | `proxy prepare`, `key check`, `proxy start` |
 | Register the sample API | agent, after the user OKs the plan | `demo plan`, `demo apply` |
 | Sign in and call it with a secret reference | user, in their own tab: `passport login`, the `shellenv` line, the curl | `cli check`, `call plan`, `call check` |
-| What next (optional) | user picks: explore the app, secure the Passport API key, secure your own API, done | `status` (`data.extras`) |
+| Where to go from here (optional) | user picks: explore the app, secure the Passport API key, secure your own API, done | `status` (`data.extras`) |
 | Secure your Passport API key (optional) | agent, after the user OKs the plan | `handson plan`, `apply`, `verify` |
 | Secure your own API (optional) | user names the API and stores its key; agent makes the objects | `own plan`, `own apply`, `own check` |
 | Rotate the key (optional) | user stores a new key in the Secret Vault and revokes the old one | `handson rotate plan`, `rotate check`, `finish` |

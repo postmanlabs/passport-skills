@@ -78,18 +78,17 @@ Cloud holds the rules, never a secret. Here, the Proxy and the Secret Vault
 (HashiCorp Vault) run in Docker on this machine. In production, the Proxy
 runs in your own cluster.
 
-The steps:
+Three steps:
 
-- **Choose your setup**, then **check prerequisites**: the tools it needs.
-- **Sign in to the app**: sign up, or sign in to the Passport app.
-- **Start the Secret Vault** and **deploy the Proxy**: I start both in Docker.
-  You save a Passport API key and the Proxy's ID from the app.
-- **Register the sample API**: I tell Passport about the call above and its
-  key.
-- **Sign in and call it with a secret reference**: you sign in to the Passport CLI in
-  your tab, then run the same call with a secret reference.
+1. **Get ready**: pick your setup, check the tools it needs, and sign in to
+   the Passport app.
+2. **Get the Proxy live**: I start the Secret Vault and the Proxy in Docker.
+   You save a Passport API key and the Proxy's ID from the app.
+3. **Make your first call**: I register the sample API, then you sign in to
+   the Passport CLI in your tab and run the same call with a secret
+   reference.
 
-After that, you can explore in the app, protect your Passport API key the
-same way, or secure one of your own APIs. You can stop after any step and
+After that, everything is optional: explore the app, protect your Passport
+API key the same way, or secure one of your own APIs. You can stop after any step and
 pick up later by saying "set up passport" again. To do it by hand instead:
 <PASSPORT_DOCS_URL>.
