@@ -81,7 +81,7 @@ paste raw JSON at the user. State lives in `~/.passport/onboarding/state.json`.
 | `mark <stage>` | Records a stage the user finished: `welcome`, `setup-type`, `account` |
 | `doctor` | Prerequisites check, with an install command for anything missing |
 | `vault up` · `vault check <path>` · `vault store-cmd <path>` | Starts the Secret Vault (HashiCorp); checks a secret exists with the key `value`; the command the user runs to store one |
-| `proxy prepare` · `key check` · `proxy start` | The Proxy's keys and files; the API key and team; start and registration |
+| `proxy prepare` · `proxy start` · `key check` | The Proxy's keys and files; start it on this machine; the API key, its team and admin role, and Passport Cloud's Healthy for the Proxy |
 | `demo plan` · `demo apply` | The sample API's objects, made with the Passport API key |
 | `cli check` | Is the Passport CLI signed in, and its daemon running |
 | `call plan` · `call check` · `call verify` | The user's before and after calls; finds their call in the Proxy's audit log; your own call, to tell a Proxy problem from a terminal one |
@@ -106,8 +106,8 @@ The docs link (`PASSPORT_DOCS_URL`) appears once, in the welcome.
 | Check prerequisites | agent; the user approves installs | `doctor` |
 | Sign in to the app | user, in the browser | `mark account` |
 | Start the Secret Vault | agent | `vault up` |
-| Deploy the Proxy | user saves a key and the Proxy's two lines from their terminal, agent starts it | `proxy prepare`, `key check`, `proxy start` |
-| Register the sample API | agent, after the user OKs the plan | `demo plan`, `demo apply` |
+| Deploy the Proxy | user saves the Proxy's lines (ID, token, team) from their terminal, agent starts it; the user sees it Healthy in the app | `proxy prepare`, `proxy start` |
+| Register the sample API | user saves a Passport API key; agent checks it and the Proxy, then creates the objects after the user OKs the plan | `key check`, `demo plan`, `demo apply` |
 | Sign in and call it with a secret reference | user, in their own tab: `passport login`, the `shellenv` line, the curl | `cli check`, `call plan`, `call check` |
 | Where to go from here (optional) | user picks: explore the app, secure the Passport API key, secure your own API, done | `status` (`data.extras`) |
 | Secure your Passport API key (optional) | agent, after the user OKs the plan | `handson plan`, `apply`, `verify` |

@@ -40,6 +40,8 @@ says where a secret lives (the API's `secret-references`), and a *secret referen
 in your call. A Proxy it starts names its CA `passport-proxy-<Proxy ID>`.
 0.5.2 shows setup as three steps (get ready, get the Proxy live, make your first call), with
 everything after them optional.
+0.5.3 gets the Proxy live before asking for a Passport API key: the app's Proxy Configuration lines
+carry the team, and the key is saved to register the sample API.
 
 **Coming from 0.3.x:**
 - Set up on AWS? 0.4.0 can't remove it. Use the old guide's

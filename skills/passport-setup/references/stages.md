@@ -87,6 +87,9 @@ first curl in it, at `secret/demo-api-key`."**
 
 ## 6. Deploy the Proxy — user and agent
 
+The Proxy needs no Passport API key: the app's lines carry its team. The key
+comes in the next step, to register the sample API.
+
 1. Run `passport-onboard proxy prepare`, then say: **"I made two private keys
    for the Proxy and two files, in `~/.passport/onboarding/`:**
 
@@ -94,79 +97,103 @@ first curl in it, at `secret/demo-api-key`."**
      are.**
    - **`keys/ref.pem` decrypts your Vault References. Passport Cloud encrypts
      them for this Proxy only.**
-   - **`api-key.env` will hold a Passport API key, for the setup. You save
-     it next, with a command I give you.**
-   - **`proxy.env` holds the Proxy's settings. I filled in all but two: the
-     Proxy's ID and enrollment token, which you save soon. Read it to see
-     how your Proxy is configured.**
+   - **`proxy.env` holds the Proxy's settings. I filled in all but its ID,
+     enrollment token and team, which you save next. Read it to see how your
+     Proxy is configured.**
+   - **`api-key.env` will hold a Passport API key. You save it once the Proxy
+     is live, so I can register the sample API.**
 
    **You never edit the keys."**
-2. The API key, as its own short message. Say: **"Run this in the terminal
-   tab you opened at the start, not in this chat. It tells you where to get
-   the key, then waits for it:**
-
-   ```bash
-   <data.saveKeyCmd>
-   ```
-
-   **Don't paste the key here. Nothing appears while you paste, like a
-   password prompt for `sudo`: that keeps the key off your screen. Press
-   Enter and wait for `Saved to ~/.passport/onboarding/api-key.env.`
-   Alternatively, do it by hand: create a key at
-   `<PASSPORT_APP_URL>/me/api-keys`, open `~/.passport/onboarding/api-key.env`
-   and paste it after `PASSPORT_API_KEY=`."** Don't repeat where to get
-   the key: the command's prompt says it. Give `data.saveKeyCmd` from
-   `proxy prepare` exactly: the key never appears in it, so it stays out of
-   shell history. It works in bash and zsh. Never run it yourself, and don't
-   suggest a `!` prefix: it reads from the user's keyboard, which only their
-   own terminal has.
-3. When they say done: `passport-onboard key check`. On `not_admin`,
-   `key_rejected` or `other_proxy_configuration`, show the hint and wait. When
-   it passes, say:
-   **"Your key works. Note: an API key in a file like this isn't safe, since
-   any program running as you, including me, can read it. That's the exact
-   problem Passport solves, and it's expected for now: once setup is done, I
-   can move it into the Secret Vault (HashiCorp) for you."** Say *Note*, never
-   *Warning*: nothing is wrong at this point.
-4. The Proxy Configuration. Say: **"Now the Proxy's ID and enrollment
-   token. Run this in your terminal tab:**
+2. The Proxy Configuration, in the same message. Say: **"Now the Proxy's ID,
+   enrollment token and team. Run this in the terminal tab you opened at the
+   start, not in this chat:**
 
    ```bash
    <data.saveProxyCmd>
    ```
 
-   **Any name works for the Proxy Configuration. Again, nothing appears
-   while you paste. Press Enter and wait for `Saved to
+   **Any name works for the Proxy Configuration. Nothing appears while you
+   paste, like a password prompt for `sudo`: that keeps the token off your
+   screen. Press Enter and wait for `Saved to
    ~/.passport/onboarding/proxy-enrollment.env.` Alternatively, do it by
-   hand: copy the two lines from `<PASSPORT_APP_URL>/access-proxies` and
-   paste them over the empty `PASSPORT_PROXY_ID=` and
-   `PASSPORT_PROXY_TOKEN=` lines in `~/.passport/onboarding/proxy.env`."** The same rules as
-   the API key command apply: give `data.saveProxyCmd` exactly and never run
-   it yourself, and don't repeat where to get the lines: its prompt says it.
-   When the Proxy starts, the script moves the two lines into
-   `proxy.env` and deletes `proxy-enrollment.env`.
+   hand: copy the lines from `<PASSPORT_APP_URL>/access-proxies` and paste
+   them over the empty `PASSPORT_PROXY_ID=`, `PASSPORT_PROXY_TOKEN=` and
+   `PASSPORT_PROXY_ALLOWED_TEAM_IDS=` lines in
+   `~/.passport/onboarding/proxy.env`."** Give `data.saveProxyCmd` from
+   `proxy prepare` exactly: the token never appears in it, so it stays out of
+   shell history. It works in bash and zsh. Never run it yourself, and don't
+   suggest a `!` prefix: it reads from the user's keyboard, which only their
+   own terminal has. Don't repeat where to get the lines: its prompt says it.
+   When the Proxy starts, the script moves the lines into `proxy.env` and
+   deletes `proxy-enrollment.env`.
 
    If the app shows only the enrollment token, open `proxy.env` for them
    instead and tell them to paste the token after `PASSPORT_PROXY_TOKEN=`,
    and the Proxy ID (in the Proxy Configuration list) after
    `PASSPORT_PROXY_ID=`.
-5. When they say done: `passport-onboard proxy start`. It waits up to 90 s for
-   Passport Cloud to report the Proxy Healthy. On `cloudStatus` healthy, run
-   `demo plan` straight away: one message holds the *Proxy live* banner, then
-   **"Your Proxy is registered and Healthy. Its console, at
-   `<data.consoleUrl>`, lists every request it allows or refuses; I'll show
-   you your first one there after the sample API call. Sign in with
-   username `admin` and password `passport-local`; both are in
-   `~/.passport/onboarding/proxy.env`, under *Proxy console*, which also says
-   how to change the password."**, then the sample API's plan. If `data.cloudStatus` is null, Passport Cloud couldn't be
-   asked: read `data.logs`, say in one line whether the Proxy looks
-   registered, and ask them to check it shows Healthy in the app. On an error
-   that has `error.logs`, read them and tell the user in one or two lines what
-   the Proxy says is wrong and what to change; never paste the logs.
+3. When they say done: `passport-onboard proxy start`.
+   - `team_unknown`: the app gave two lines, without the team. Take the API
+     key first (step 7, items 1 and 2), then run `proxy start` again. It then
+     waits for Passport Cloud to report the Proxy Healthy, as `key check`
+     otherwise does.
+   - `data.cloudStatus` is `"unchecked"` (the usual case): the Proxy is up on
+     this machine; Passport Cloud confirms it in the next step. One message
+     holds the *Proxy live* banner, then **"Your Proxy is running. Open
+     `<data.accessProxiesUrl>`: your Proxy Configuration now shows
+     **Healthy**, which means it registered with Passport Cloud. Its console,
+     at `<data.consoleUrl>`, lists every request it allows or refuses; I'll
+     show you your first one there after the sample API call. Sign in with
+     username `admin` and password `passport-local`; both are in
+     `~/.passport/onboarding/proxy.env`, under *Proxy console*, which also
+     says how to change the password."**, then step 7, item 1, in the same
+     message.
+   - `data.cloudStatus` healthy (the key was already saved): the same message,
+     with **"Your Proxy is registered and Healthy."** in place of its first
+     two sentences, then run `demo plan` straight away and show the plan.
+   - `data.cloudStatus` null: Passport Cloud couldn't be asked. Read
+     `data.logs`, say in one line whether the Proxy looks registered, and ask
+     them to check it shows Healthy in the app.
+   - An error that has `error.logs`: read them and tell the user in one or two
+     lines what the Proxy says is wrong and what to change; never paste the
+     logs.
 
 ## 7. Register the sample API — agent, plan shown first
 
-1. `passport-onboard demo plan`. Before creating anything, show the five
+The API key first, unless `key check` already passed (it did when the Proxy
+started with `cloudStatus` healthy): then go straight to item 3.
+
+1. The API key. Say: **"To register the sample API, I need a Passport API
+   key. Run this in your terminal tab. It tells you where to get the key,
+   then waits for it:**
+
+   ```bash
+   <data.saveKeyCmd>
+   ```
+
+   **Don't paste the key here. Nothing appears while you paste. Press Enter
+   and wait for `Saved to ~/.passport/onboarding/api-key.env.`
+   Alternatively, do it by hand: create a key at
+   `<PASSPORT_APP_URL>/me/api-keys`, open `~/.passport/onboarding/api-key.env`
+   and paste it after `PASSPORT_API_KEY=`."** `data.saveKeyCmd` comes from
+   `proxy prepare` (run `status` or `proxy prepare` again if it's no longer in
+   view); the same rules as the Proxy's command apply. Don't repeat where to
+   get the key: the command's prompt says it.
+2. When they say done: `passport-onboard key check`. It checks the key is an
+   admin's, for the same team as the Proxy, and that Passport Cloud reports
+   your Proxy Healthy (`data.proxyCloudStatus`). On `not_admin`,
+   `key_rejected`, `team_mismatch`, `other_proxy_configuration` or
+   `proxy_disabled`, show the hint and wait, then run `key check` again. On
+   `proxy_not_found` or `proxy_setup_expired`, show the hint; once they've
+   saved new lines, run `proxy start`, then `key check` again. On
+   `proxy_not_healthy`, read `error.logs` and say what's wrong in one or two
+   lines. When it passes, say: **"Your key works, and Passport Cloud confirms
+   your Proxy is registered and Healthy. Note: an API key in a file like this
+   isn't safe, since any program running as you, including me, can read it.
+   That's the exact problem Passport solves, and it's expected for now: once
+   setup is done, I can move it into the Secret Vault (HashiCorp) for you."**
+   Say *Note*, never *Warning*: nothing is wrong at this point. Then run
+   `demo plan` and show it in the same message.
+3. `passport-onboard demo plan`. Before creating anything, show the five
    objects as a table: object, name or value, and *What it is*, from these
    lines:
 
@@ -182,11 +209,11 @@ first curl in it, at `secret/demo-api-key`."**
    The plan has no Access Grant; it appears after the request is approved.
    Under the table: **"The key at `secret/demo-api-key` is the one from your
    first curl. I put it there when I started the Secret Vault."**
-2. End the message with *choices as a list*: **"Create these? 1. Create
+4. End the message with *choices as a list*: **"Create these? 1. Create
    these 2. Stop for now"**.
-3. `passport-onboard demo apply`. Show one row per object: type, name,
+5. `passport-onboard demo apply`. Show one row per object: type, name,
    whether it was created or already there, and its *What it is* line from
-   step 1. No IDs: they mean nothing to the user. If the Access Request isn't
+   item 3. No IDs: they mean nothing to the user. If the Access Request isn't
    approved, show the hint and wait; never approve it yourself. The app's
    setup page (`<PASSPORT_APP_URL>/setup`) now shows *Set up with your agent*
    as done.

@@ -84,7 +84,8 @@ env_set() { # file key value — replaces the KEY= line, keeps comments and ever
 API_KEY_PASTE_CMD="(umask 077; printf 'Open $PASSPORT_APP_URL/me/api-keys, create an API key, copy it, and paste it here (it stays hidden): '; read -rs k; echo; [ -n \"\$k\" ] && printf 'PASSPORT_API_KEY=%s\\n' \"\$k\" > ~/.passport/onboarding/api-key.env && echo 'Saved to ~/.passport/onboarding/api-key.env.' || echo 'Nothing saved. Run this again.')"
 # The second writes the app's two lines to proxy-enrollment.env, as it can't edit proxy.env in
 # place with shell built-ins alone. proxy start moves them into proxy.env, then deletes it.
-ENROLL_PASTE_CMD="(umask 077; printf 'Open $PASSPORT_APP_URL/access-proxies, create a Proxy Configuration, copy its two lines with the copy button, and paste them here (they stay hidden): '; read -rs a; read -rs b; echo; printf '%s\\n%s\\n' \"\$a\" \"\$b\" > ~/.passport/onboarding/proxy-enrollment.env && echo 'Saved to ~/.passport/onboarding/proxy-enrollment.env. They move into proxy.env when the Proxy starts.')"
+# Two lines from an older app (ID, token) or three (and the team ID): the third read waits a second, then goes on.
+ENROLL_PASTE_CMD="(umask 077; printf 'Open $PASSPORT_APP_URL/access-proxies, create a Proxy Configuration, copy its lines with the copy button, and paste them here (they stay hidden): '; read -rs a; read -rs b; c=; read -rs -t 1 c; echo; printf '%s\\n%s\\n%s\\n' \"\$a\" \"\$b\" \"\$c\" > ~/.passport/onboarding/proxy-enrollment.env && echo 'Saved to ~/.passport/onboarding/proxy-enrollment.env. They move into proxy.env when the Proxy starts.')"
 # A secret straight into the Secret Vault (HashiCorp), through its container: no vault CLI needed on
 # the machine, no file. The root token goes by name (-e VAULT_TOKEN), so it stays out of docker's argv.
 store_cmd() { # path-under-secret/ prompt (no single quotes)
@@ -93,10 +94,13 @@ store_cmd() { # path-under-secret/ prompt (no single quotes)
 merge_enrollment() {
   local s=$ONB/proxy-enrollment.env id tok
   [ -e "$s" ] || return 0
-  id=$(env_get "$s" PASSPORT_PROXY_ID); tok=$(env_get "$s" PASSPORT_PROXY_TOKEN)
+  local team
+  id=$(env_get "$s" PASSPORT_PROXY_ID); tok=$(env_get "$s" PASSPORT_PROXY_TOKEN); team=$(env_get "$s" PASSPORT_PROXY_ALLOWED_TEAM_IDS)
   rm -f "$s"
   [ -n "$id" ] && [ -n "$tok" ] || die 2 enrollment_paste_bad "The paste didn't hold both lines, PASSPORT_PROXY_ID=… and PASSPORT_PROXY_TOKEN=…. Copy them again with the copy button in the app, then rerun: $ENROLL_PASTE_CMD"
   env_set "$ONB/proxy.env" PASSPORT_PROXY_ID "$id" && env_set "$ONB/proxy.env" PASSPORT_PROXY_TOKEN "$tok"
+  # The team the Proxy serves: on the app's third line, or later from the API key (key check).
+  case $team in ''|*[!A-Za-z0-9_-]*) ;; *) env_set "$ONB/proxy.env" PASSPORT_PROXY_ALLOWED_TEAM_IDS "$team";; esac
 }
 
 # ---------- small checks ----------
@@ -446,16 +450,24 @@ key_check() {
       [ -n "$team" ] || die 1 me_shape "GET /public/v1/me returned no teamId"
       [ "$role" = admin ] || die 3 not_admin "This API key belongs to a team member, not an admin. Create the key as a team admin, or sign up fresh with a new team."
       sset '.teamId = $v' "$team"
-      [ -s "$ONB/proxy.env" ] && env_set "$ONB/proxy.env" PASSPORT_PROXY_ALLOWED_TEAM_IDS "$team"
+      local pteam=''
+      if [ -s "$ONB/proxy.env" ]; then
+        merge_enrollment
+        pteam=$(env_get "$ONB/proxy.env" PASSPORT_PROXY_ALLOWED_TEAM_IDS)
+        [ -z "$pteam" ] || [ "$pteam" = "$team" ] || die 2 team_mismatch "This API key is for another team than your Proxy's. Create the key in the team you signed up with, at $PASSPORT_APP_URL/me/api-keys, then save it again: $API_KEY_PASTE_CMD"
+        env_set "$ONB/proxy.env" PASSPORT_PROXY_ALLOWED_TEAM_IDS "$team"
+      fi
       mark_done account
       api GET /public/v1/proxies
       if [ "$API_STATUS" = 200 ]; then
-        [ -s "$ONB/proxy.env" ] && merge_enrollment
         pid=$(env_get "$ONB/proxy.env" PASSPORT_PROXY_ID)
         if jq -e --arg id "$pid" '[.data[]? | select(.id != $id)] | length > 0' "$API_BODY" >/dev/null; then
           die 2 other_proxy_configuration "Your team already has a Proxy Configuration that isn't the one in proxy.env. If you just created it, save its two lines first: $ENROLL_PASTE_CMD Otherwise delete it in the app ($PASSPORT_APP_URL/access-proxies), then continue. The skill never deletes it."
         fi
-        emit "{\"teamId\":$(js "$team"),\"admin\":true,\"proxyListChecked\":true}"
+        # The Proxy came up before there was a key: now Passport Cloud confirms it's registered and Healthy.
+        CLOUD=unchecked
+        if [ -n "$pid" ] && running "$PROXY_C"; then cloud_wait "$pid" 12; fi
+        emit "{\"teamId\":$(js "$team"),\"admin\":true,\"proxyListChecked\":true,\"proxyCloudStatus\":$([ "$CLOUD" = unknown ] && echo null || { [ "$CLOUD" = unchecked ] && echo '"unchecked"' || echo "$CLOUD"; })}"
       else
         emit "{\"teamId\":$(js "$team"),\"admin\":true,\"proxyListChecked\":false,\"note\":$(js "Couldn't list Proxy Configurations (HTTP $API_STATUS); check Proxy Configuration in the app instead")}"
       fi;;
@@ -482,7 +494,10 @@ proxy_start() {
     local cn; cn="passport-proxy-$(env_get "$f" PASSPORT_PROXY_ID)"
     case $cn in *[!A-Za-z0-9._-]*) ;; *) [ ${#cn} -le 64 ] && env_set "$f" PASSPORT_PROXY_CA_COMMON_NAME "$cn";; esac
   fi
-  [ -n "$(env_get "$f" PASSPORT_PROXY_ALLOWED_TEAM_IDS)" ] || die 3 team_unknown "Team ID not known yet. Run: passport-onboard key check"
+  # Pasted by hand, the app's team line sits next to the template's empty one: the value wins.
+  local t; t=$(sed -n 's/^PASSPORT_PROXY_ALLOWED_TEAM_IDS=//p' "$f" | tr -d '\r' | grep -v '^[[:space:]]*$' | tail -1)
+  [ -n "$t" ] && env_set "$f" PASSPORT_PROXY_ALLOWED_TEAM_IDS "$t"
+  [ -n "$(env_get "$f" PASSPORT_PROXY_ALLOWED_TEAM_IDS)" ] || die 3 team_unknown "The paste had no PASSPORT_PROXY_ALLOWED_TEAM_IDS line (an older app gives two lines), so the team the Proxy serves isn't known. Save a Passport API key first, then run key check and proxy start again: $API_KEY_PASTE_CMD"
   vault_ok || die 3 vault_down "The Secret Vault (HashiCorp) isn't running. Run: passport-onboard vault up"
   env_set "$f" PASSPORT_PROXY_HEARTBEAT_ENABLED true   # older proxy.env files lack it; without it the Proxy never registers
   sha=$(openssl dgst -sha256 "$f" | awk '{print $NF}')
@@ -505,35 +520,63 @@ proxy_start() {
       || die 1 proxy_run "docker run failed for the Proxy. Check ports 8443/8081 (and 443/80) are free."
   fi
   # Proof of registration is Passport Cloud's status for this Proxy ID, never a log line: log
-  # wording changes with the Proxy. The logs go back to the agent to read when it isn't healthy.
-  local pid r0 cloud=null logs
-  pid=$(env_get "$f" PASSPORT_PROXY_ID); r0=$(restarts "$PROXY_C")
-  for i in $(seq 1 18); do   # about 90 s: enrollment, then the first heartbeat
+  # wording changes with the Proxy. With no API key yet (the usual order), that check waits for
+  # key check; until then the Proxy only has to come up on this machine.
+  local pid
+  pid=$(env_get "$f" PASSPORT_PROXY_ID)
+  if [ -n "$(env_get "$ONB/api-key.env" PASSPORT_API_KEY)" ]; then
+    cloud_wait "$pid" 18 || true
+  else
+    local_wait
+  fi
+  mark_done proxy
+  emit "{\"container\":$(js "$PROXY_C"),\"proxyId\":$(js "$pid"),\"registered\":$([ "$CLOUD" = '"healthy"' ] && echo true || echo null),\"proxyUrl\":$(js "$(env_get "$f" PASSPORT_PROXY_PUBLIC_URL)"),\"consoleUrl\":$(js "$(env_get "$f" PASSPORT_PROXY_PUBLIC_MANAGEMENT_URL)/console"),\"consoleUser\":$(js "$(env_get "$f" PASSPORT_PROXY_CONSOLE_USER)"),\"accessProxiesUrl\":$(js "$PASSPORT_APP_URL/access-proxies"),\"cloudStatus\":$([ "$CLOUD" = unknown ] && echo null || { [ "$CLOUD" = unchecked ] && echo '"unchecked"' || echo "$CLOUD"; })$([ "$CLOUD" = unknown ] && printf ',"logs":%s' "$(js "$PROXY_LOGS")")}"
+}
+
+# The Proxy is up on this machine: running, not restarting, and answering /readyz (startup done).
+local_wait() {
+  local r0 i
+  r0=$(restarts "$PROXY_C"); CLOUD=unchecked
+  for i in $(seq 1 12); do   # about 60 s
+    { running "$PROXY_C" && [ "$(restarts "$PROXY_C")" = "$r0" ]; } || break
+    curl -sf -m 3 http://127.0.0.1:8081/readyz >/dev/null 2>&1 && return 0
+    sleep 5
+  done
+  proxy_crash_check "$r0"
+  die 1 proxy_not_ready "The Proxy is running but didn't finish starting in 60 s. Its last log lines are in error.logs." "$(docker logs --tail 30 "$PROXY_C" 2>&1 | redact)"
+}
+proxy_crash_check() { # restart count before
+  if ! running "$PROXY_C" || [ "$(restarts "$PROXY_C")" != "$1" ]; then
+    docker stop "$PROXY_C" >/dev/null 2>&1   # our own container: stop the restart loop until the fix is in
+    die 1 proxy_crashed "The Proxy stopped or keeps restarting. Its last log lines are in error.logs." "$(docker logs --tail 30 "$PROXY_C" 2>&1 | redact)"
+  fi
+}
+# Passport Cloud's status for this Proxy ID, asked with the API key every 5 s, up to <tries> times.
+# Sets CLOUD (the JSON status, null when Passport Cloud has no such Proxy, unknown when it can't be
+# asked) and PROXY_LOGS; dies with the fix when it isn't healthy.
+cloud_wait() { # proxy-id tries
+  local r0 i
+  r0=$(restarts "$PROXY_C"); CLOUD=null
+  for i in $(seq 1 "$2"); do
     { running "$PROXY_C" && [ "$(restarts "$PROXY_C")" = "$r0" ]; } || break   # exited, or the restart policy is looping
     api GET /public/v1/proxies
     if [ "$API_STATUS" = 200 ]; then
-      cloud=$(jq -c --arg id "$pid" '[.data[]? | select(.id == $id) | .status][0] // null' "$API_BODY" 2>/dev/null) || cloud=null
-      [ "$cloud" = '"healthy"' ] && break
+      CLOUD=$(jq -c --arg id "$1" '[.data[]? | select(.id == $id) | .status][0] // null' "$API_BODY" 2>/dev/null) || CLOUD=null
+      [ "$CLOUD" = '"healthy"' ] && break
     else
-      cloud=unknown; [ "$i" -ge 6 ] && break   # can't ask Passport Cloud: give the Proxy 30 s, then hand over the logs
+      CLOUD=unknown; [ "$i" -ge 6 ] && break   # can't ask Passport Cloud: give the Proxy 30 s, then hand over the logs
     fi
     sleep 5
   done
-  logs=$(docker logs --tail 30 "$PROXY_C" 2>&1 | redact)
-  if ! running "$PROXY_C" || [ "$(restarts "$PROXY_C")" != "$r0" ]; then
-    docker stop "$PROXY_C" >/dev/null 2>&1   # our own container: stop the restart loop until the fix is in
-    die 1 proxy_crashed "The Proxy stopped or keeps restarting. Its last log lines are in error.logs." "$logs"
-  fi
-  case $cloud in
-    '"healthy"'|unknown) ;;
-    null) die 2 proxy_not_found "Passport Cloud has no Proxy Configuration with the PASSPORT_PROXY_ID in $f. Copy its two lines again from $PASSPORT_APP_URL/access-proxies and save them with: $ENROLL_PASTE_CMD" "$logs";;
-    '"setup_expired"') die 2 proxy_setup_expired "The enrollment token expired or was revoked. Create a new one on the Proxy Configuration page ($PASSPORT_APP_URL/access-proxies) and save it again with: $ENROLL_PASTE_CMD" "$logs";;
-    '"disabled"') die 2 proxy_disabled "This Proxy Configuration is disabled in the app. Enable it at $PASSPORT_APP_URL/access-proxies, then rerun." "$logs";;
-    *) die 2 proxy_not_healthy "Passport Cloud reports the Proxy as $cloud after 90 s. Its last log lines are in error.logs." "$logs";;
+  PROXY_LOGS=$(docker logs --tail 30 "$PROXY_C" 2>&1 | redact)
+  proxy_crash_check "$r0"
+  case $CLOUD in
+    '"healthy"'|unknown) return 0;;
+    null) die 2 proxy_not_found "Passport Cloud has no Proxy Configuration with the PASSPORT_PROXY_ID in $ONB/proxy.env. Copy its lines again from $PASSPORT_APP_URL/access-proxies and save them with: $ENROLL_PASTE_CMD Then I start the Proxy again with them." "$PROXY_LOGS";;
+    '"setup_expired"') die 2 proxy_setup_expired "The enrollment token expired or was revoked. Create a new one on the Proxy Configuration page ($PASSPORT_APP_URL/access-proxies) and save it again with: $ENROLL_PASTE_CMD Then I start the Proxy again." "$PROXY_LOGS";;
+    '"disabled"') die 2 proxy_disabled "This Proxy Configuration is disabled in the app. Enable it at $PASSPORT_APP_URL/access-proxies, then rerun." "$PROXY_LOGS";;
+    *) die 2 proxy_not_healthy "Passport Cloud reports the Proxy as $CLOUD. Its last log lines are in error.logs." "$PROXY_LOGS";;
   esac
-  mark_done proxy
-  [ "$cloud" = unknown ] && cloud=null
-  emit "{\"container\":$(js "$PROXY_C"),\"proxyId\":$(js "$pid"),\"registered\":$([ "$cloud" = '"healthy"' ] && echo true || echo null),\"proxyUrl\":$(js "$(env_get "$f" PASSPORT_PROXY_PUBLIC_URL)"),\"consoleUrl\":$(js "$(env_get "$f" PASSPORT_PROXY_PUBLIC_MANAGEMENT_URL)/console"),\"consoleUser\":$(js "$(env_get "$f" PASSPORT_PROXY_CONSOLE_USER)"),\"cloudStatus\":$cloud$([ "$cloud" = null ] && printf ',"logs":%s' "$(js "$logs")")}"
 }
 
 cmd_cli() {

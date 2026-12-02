@@ -83,10 +83,10 @@ Three steps:
 1. **Get ready**: pick your setup, check the tools it needs, and sign in to
    the Passport app.
 2. **Get the Proxy live**: I start the Secret Vault and the Proxy in Docker.
-   You save a Passport API key and the Proxy's ID from the app.
-3. **Make your first call**: I register the sample API, then you sign in to
-   the Passport CLI in your tab and run the same call with a secret
-   reference.
+   You save the Proxy's ID from the app.
+3. **Make your first call**: you save a Passport API key so I can register
+   the sample API, then you sign in to the Passport CLI in your tab and run
+   the same call with a secret reference.
 
 After that, everything is optional: explore the app, protect your Passport
 API key the same way, or secure one of your own APIs. You can stop after any step and
