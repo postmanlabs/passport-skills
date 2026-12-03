@@ -42,6 +42,8 @@ in your call. A Proxy it starts names its CA `passport-proxy-<Proxy ID>`.
 everything after them optional.
 0.5.3 gets the Proxy live before asking for a Passport API key: the app's Proxy Configuration lines
 carry the team, and the key is saved to register the sample API.
+0.5.4 asks at the start: quick setup (the setup, then the agent's own call through the Proxy as
+proof, ending on the app's setup page) or learn as you go (the full walkthrough).
 
 **Coming from 0.3.x:**
 - Set up on AWS? 0.4.0 can't remove it. Use the old guide's

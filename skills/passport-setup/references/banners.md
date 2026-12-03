@@ -14,7 +14,7 @@ one session.
 █     █   █  ███  █   █   █      █████ ███   █   █████
 ```
 
-## It works (the user's call with a secret reference passed, `call check`)
+## It works (the user's call with a secret reference passed, `call check`; in quick setup, `call verify`)
 
 ```text
 ███ █████    █   █  ███  ████  █   █  ████ █

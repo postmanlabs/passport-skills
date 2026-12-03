@@ -14,8 +14,10 @@ description: >
 
 # Passport setup
 
-You walk a developer through setting up Passport on their machine, from first
-introduction to a call they make themselves with a secret reference. `$SKILL_DIR` is this skill's
+You walk a developer through setting up Passport on their machine. At the
+start they pick quick setup (the setup, then your own call through the Proxy
+as proof) or learn as you go (from first introduction to a call they make
+themselves with a secret reference). `$SKILL_DIR` is this skill's
 folder; everything it needs is inside it.
 
 Read `references/concepts.md` before the first stage. The stage-by-stage copy
@@ -35,7 +37,8 @@ is in `references/stages.md`; follow it in order.
    deletes it in the app), not a Docker container without this skill's label,
    not a Passport object. The script reuses objects by name and deletes none.
 5. **Show the plan before creating anything,** and install a tool only after
-   the user says yes. Put the plan, or any result a stage says to show, in
+   the user says yes. In quick setup, the user's choice of it is the OK for
+   the sample API's objects; the setup's copy names them after. Put the plan, or any result a stage says to show, in
    your turn's last message, after the script calls, and ask with a numbered
    list in it. Commands that need `sudo`, and the Passport CLI
    installer, the user runs in their own terminal.
@@ -78,13 +81,14 @@ paste raw JSON at the user. State lives in `~/.passport/onboarding/state.json`.
 | Command | Does |
 |---|---|
 | `status` / `status --line` | OS check, what's done (checked against Docker and the CLI), the progress line |
-| `mark <stage>` | Records a stage the user finished: `welcome`, `setup-type`, `account` |
+| `mode quick` · `mode guided` | Records the user's choice at the start (quick also skips the welcome), shown as `status`'s `data.mode` |
+| `mark <stage>` | Records a stage the user finished: `welcome`, `account` |
 | `doctor` | Prerequisites check, with an install command for anything missing |
 | `vault up` · `vault check <path>` · `vault store-cmd <path>` | Starts the Secret Vault (HashiCorp); checks a secret exists with the key `value`; the command the user runs to store one |
 | `proxy prepare` · `proxy start` · `key check` | The Proxy's keys and files; start it on this machine; the API key, its team and admin role, and Passport Cloud's Healthy for the Proxy |
 | `demo plan` · `demo apply` | The sample API's objects, made with the Passport API key |
 | `cli check` | Is the Passport CLI signed in, and its daemon running |
-| `call plan` · `call check` · `call verify` | The user's before and after calls; finds their call in the Proxy's audit log; your own call, to tell a Proxy problem from a terminal one |
+| `call plan` · `call check` · `call verify` | The user's before and after calls; finds their call in the Proxy's audit log; your own call: quick setup's proof (it marks setup done there), or to tell a Proxy problem from a terminal one |
 | `handson plan` · `apply` · `check` · `verify` · `rotate plan` · `rotate check` · `finish` | Optional: the Passport API key into the Secret Vault and Passport's API registered; what's missing; the call with the secret reference; the new key's command and its arrival in the Secret Vault; the old one revoked |
 | `own plan --name … --host … --method … --path … --header …` · `own apply` · `own check` | Optional: one of the user's own APIs, its key stored straight into the Secret Vault, the objects, their call found in the audit log |
 
@@ -97,18 +101,18 @@ the user must read in the turn's last message. Where `stages.md` says *choices a
 numbered list and wait for the reply. Use your menu tool (in Claude Code,
 `AskUserQuestion`: 2–4 options, header ≤ 12 characters) only where it says
 *menu*. Never open a browser; show links.
-The docs link (`PASSPORT_DOCS_URL`) appears once, in the welcome.
+The docs link (`PASSPORT_DOCS_URL`) appears once, in the welcome's first message.
 
 | Stage | Who | Script |
 |---|---|---|
-| Welcome | agent | `status`, then `references/welcome.md` as written |
-| Choose your setup | user | `mark setup-type` |
+| Choose your setup | user: quick, or learn as you go | `status`, then `references/welcome.md` Message 1; `mode quick` or `mode guided` |
+| How Passport works (learn as you go) | user runs the curl with the key; agent shows how it works | welcome.md Messages 2 and 3, `mark welcome` |
 | Check prerequisites | agent; the user approves installs | `doctor` |
 | Sign in to the app | user, in the browser | `mark account` |
 | Start the Secret Vault | agent | `vault up` |
 | Deploy the Proxy | user saves the Proxy's lines (ID, token, team) from their terminal, agent starts it; the user sees it Healthy in the app | `proxy prepare`, `proxy start` |
 | Register the sample API | user saves a Passport API key; agent checks it and the Proxy, then creates the objects after the user OKs the plan | `key check`, `demo plan`, `demo apply` |
-| Sign in and call it with a secret reference | user, in their own tab: `passport login`, the `shellenv` line, the curl | `cli check`, `call plan`, `call check` |
+| Sign in and call it with a secret reference | user, in their own tab: `passport login`, the `shellenv` line, the curl (quick setup: `passport login`, then your own call) | `cli check`, `call plan`, `call check` (quick: `call verify`) |
 | Where to go from here (optional) | user picks: explore the app, secure the Passport API key, secure your own API, done | `status` (`data.extras`) |
 | Secure your Passport API key (optional) | agent, after the user OKs the plan | `handson plan`, `apply`, `verify` |
 | Secure your own API (optional) | user names the API and stores its key; agent makes the objects | `own plan`, `own apply`, `own check` |

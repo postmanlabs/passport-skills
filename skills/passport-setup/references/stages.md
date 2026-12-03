@@ -2,16 +2,22 @@
 
 Eight stages in order, then **Where to go from here**: optional extras the
 user picks from a list. The user sees the stages as three steps: **Get
-ready** (Welcome to Sign in to the app), **Get the Proxy live** (the Secret
+ready** (Choose your setup to Sign in to the app), **Get the Proxy live** (the Secret
 Vault and the Proxy) and **Make your first call** (the sample API and the
 call). Talk about those three steps, never "8 stages" or a stage's number.
 Every stage message starts with the progress line from
-`passport-onboard status --line`, which counts the three steps. Values in `<angle brackets>` come from
+`passport-onboard status --line`, which counts the three steps. Copy that
+line exactly as printed; never redraw its bar. Values in `<angle brackets>` come from
 `references/urls.env` or from the script's JSON output. The script is always
 `"$SKILL_DIR/scripts/passport-onboard"`; the user never runs it.
 
 Words in **bold quotes** are copy to show as written. Everything else is
 guidance for you.
+
+The user picks one of two modes at the start (`status`'s `data.mode`). In
+`guided` (learn as you go), or with no mode (a setup from an older version),
+follow the stages as written. In `quick`, follow
+them too, but show what **Quick setup** below says instead of their copy.
 
 Between two script calls in one turn, agents tend to only think what a step
 says to show, and never send it; the user sees a one-line summary of the
@@ -22,32 +28,22 @@ something, ask it as *choices as a list*: a numbered list at its end, then
 wait. Use the menu tool only where a step says *menu*. Milestone banners are
 in `references/banners.md`.
 
-## 1. Welcome — agent
+## 1. Choose your setup — the user
 
 1. Run `passport-onboard status`. On `unsupported_os`, show its hint and stop.
    If `data.resume` is true, follow **Coming back** at the end of this file.
 2. Show `references/welcome.md` Message 1 as written, and wait for the reply.
-3. Run `passport-onboard mark welcome` first, then show Message 2 and the
-   setup-type menu, with no tool call between them.
+   It asks quick or learn-as-you-go; welcome.md says what each answer runs.
 
-## 2. Choose your setup — user
+## 2. How Passport works — agent, learn as you go only
 
-Menu, header "Setup type":
-
-- **"Just me, on this machine"**: "The Proxy and a Secret Vault (HashiCorp) run in Docker
-  here, for you and your agents on this machine."
-- **"A team (coming soon)"**: "Hosted in the cloud and shared by the whole team."
-
-A team: say it's coming soon and offer the same menu again with "Stop for now".
-Just me: `passport-onboard mark setup-type`, then straight on to the
-prerequisites. Their message starts with: **"By the end, the call you just
-ran works with a secret reference in place of the key. A Proxy and a Secret Vault
-(HashiCorp) run in Docker on this machine, and the Passport CLI is signed
-in."**
+welcome.md Messages 2 (the user's curl) and 3 (the diagram and the plan).
+Message 3 opens the prerequisites message. `mode quick` marks this stage done.
 
 ## 3. Check prerequisites — agent, the user approves installs
 
-1. `passport-onboard doctor`. Show `data.checks` as a table: tool, why it's
+1. `passport-onboard doctor`. The message starts with welcome.md Message 3
+   (learn as you go) or Quick setup's first line. Show `data.checks` as a table: tool, why it's
    needed here, status. Never hide a row. Rows other than tools (a busy port,
    Passport Cloud unreachable) appear only when they fail.
 2. All `ok`/`info`: in the same message, the account question (Sign in to
@@ -461,6 +457,56 @@ of the same secret. No file is involved.
    use Passport's API through the Proxy alone."** Then the **Where to go from here**
    list.
 
+## Quick setup — when `data.mode` is `quick`
+
+The same stages, script calls and rules (secrets, installs, never approving
+your own Access Request). Only what you show changes: short, no explanations,
+no tables of objects. Every message still starts with the progress line. If
+the user asks why or how, answer in one or two sentences, then go on.
+
+- **Check prerequisites**: start with **"Quick setup. By the end, the Proxy
+  and a Secret Vault (HashiCorp) run in Docker on this machine, the Passport
+  CLI is signed in, and one call through the Proxy proves it works."** Then
+  the `doctor` table and the account question, as in the stage.
+- **Start the Secret Vault**: nothing of its own; go on to `proxy prepare`.
+- **Deploy the Proxy**: **"The Secret Vault (HashiCorp) is running, and the
+  Proxy's keys and settings are ready in `~/.passport/onboarding/`."** Then
+  item 2 of the stage as written (the command, the paste note, the by-hand
+  fallback); no list of files. When the Proxy starts with `cloudStatus`
+  `"unchecked"`: the *Proxy live* banner, **"Your Proxy is running."**, and
+  the API key (Register the sample API, item 1) in the same message. No
+  console, no app link. `team_unknown` and errors: as in the stage.
+- **Register the sample API**: when `key check` passes, run `demo apply`
+  straight away: the user's choice of quick setup is the OK for it. No plan
+  and no table. Say **"Your key works, and Passport Cloud reports your Proxy
+  Healthy. I registered a sample API in your team, in the Namespace
+  `passport-proxy-local-e2e`, with 7 days of access for you. Note: your
+  Passport API key is in `~/.passport/onboarding/api-key.env`, where any
+  program running as you can read it. I can move it into the Secret Vault
+  (HashiCorp) later."** Then **"Sign in to the Passport CLI. In your
+  terminal tab, run `passport login`. If no browser opens, open the link it
+  prints. Tell me when you're signed in."** An Access Request that isn't
+  approved: as in the stage.
+- **Sign in and call it**: `cli check`, and on Linux the daemon start, as in
+  the stage. Then `passport-onboard call verify`: your own call, not `call
+  plan` and not the user's curl. It marks the setup done when it passes.
+
+The end, when `call verify` passes: one message with the *It works* banner,
+then **"I called the sample API through your Proxy with only a secret
+reference, `{{vault:<data.pointer>}}`. The Proxy added the real key, and the
+API accepted it. Passport is set up."** Then one line for the user's own
+terminals. On macOS: **"To use Passport in a terminal that's already open,
+run `eval "$(passport daemon shellenv)"` in it. After you restart your
+terminal app, new terminals get Passport on their own."** On Linux: **"To
+use Passport in a terminal, run `eval "$(passport daemon shellenv)"` in it,
+and add that line to your `~/.bashrc`."** Then: **"Continue in the Passport
+app: `<PASSPORT_APP_URL>/setup`. Say "set up passport" any time to see how
+it works, secure your Passport API key, or secure one of your own APIs."**
+No **Where to go from here** list.
+
+`call verify` fails: show the hint, then `troubleshooting.md` for its code
+(`demo_failed`, `cli_signed_out`, `no_pointer`).
+
 ## Coming back
 
 When `status` shows `data.resume: true`:
@@ -471,7 +517,12 @@ When `status` shows `data.resume: true`:
 3. Everything done: show the check results, then the **Where to go from here** list (the
    same four, the same numbers), plus a fifth, **"5. Run the call with your
    secret reference again"** (`call plan`, then the user runs `data.after`). Never just say "already
-   set up".
+   set up". After a quick setup (`data.mode` is `quick`) add a sixth, **"6.
+   See how Passport works: what runs where, and what I created"**: welcome.md
+   Message 3's diagram, without its plan, then the object table from Register
+   the sample API, item 3. Option 5 reads **"5. Run the call yourself, with
+   your secret reference"** there.
 4. Don't repeat the welcome or explain finished stages again; one line is
    enough. Something broken: `troubleshooting.md`, "Coming back to a broken
    setup".
+5. Not done yet after a quick setup: carry on with **Quick setup**.

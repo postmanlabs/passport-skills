@@ -28,9 +28,10 @@ DEMO_RG="Passport demo API" HANDSON_RG="Passport public API"   # a Resource Grou
 API_HOST=${PASSPORT_API_URL#https://}; API_HOST=${API_HOST%%/*}
 # The setup itself, in order. Securing the Passport API key and rotating it (handson) are optional
 # extras after it, so they aren't on the progress line.
-STAGES="welcome setup-type machine-check account vault proxy demo cli"
+# The setup type comes first: it holds the quick-or-guided choice, and quick setup skips the welcome.
+STAGES="setup-type welcome machine-check account vault proxy demo cli"
 # The three steps the user sees, each a run of stages: get ready, get the Proxy live, make the first call.
-STEPS="Get ready:welcome setup-type machine-check account|Get the Proxy live:vault proxy|Make your first call:demo cli"
+STEPS="Get ready:setup-type welcome machine-check account|Get the Proxy live:vault proxy|Make your first call:demo cli"
 STAGE=status
 
 # ---------- output ----------
@@ -49,7 +50,7 @@ die() { # exit-code code hint [logs]
 need() { local t; for t in "$@"; do command -v "$t" >/dev/null 2>&1 || die 3 missing_tool "$t is not installed. Run: passport-onboard doctor"; done; }
 stage_name() {
   case $1 in
-    welcome) echo Welcome;; setup-type) echo "Choose your setup";; machine-check) echo "Check prerequisites";;
+    welcome) echo "How Passport works";; setup-type) echo "Choose your setup";; machine-check) echo "Check prerequisites";;
     account) echo "Sign in to the app";; vault) echo "Start the Secret Vault";; proxy) echo "Deploy the Proxy";;
     demo) echo "Register the sample API";; cli) echo "Sign in and call it with a secret reference";;
     *) return 1;;
@@ -244,7 +245,7 @@ cmd_status() {
   # The optional extras after setup: where each stands, so a resumed session offers only what's left.
   local extras
   extras="{\"ownApi\":$([ -n "$(sget .own.grant)" ] && echo true || echo false),\"keySecured\":$([ "$(sget .handson.verified)" = true ] && echo true || echo false),\"keyRotated\":$([ "$(sget .handson.rotated)" = true ] && echo true || echo false),\"setupKeyInFile\":$([ -n "$(env_get "$ONB/api-key.env" PASSPORT_API_KEY)" ] && echo true || echo false)}"
-  emit "{\"os\":$(js "$os"),\"done\":[${done_list}],\"next\":$(js "$next"),\"resume\":$([ "$n" -gt 0 ] && echo true || echo false),\"line\":$(js "$line_text"),\"extras\":$extras,\"skillVersion\":$(js "${PASSPORT_SKILLS_VERSION:-}")}"
+  emit "{\"os\":$(js "$os"),\"done\":[${done_list}],\"next\":$(js "$next"),\"resume\":$([ "$n" -gt 0 ] && echo true || echo false),\"line\":$(js "$line_text"),\"mode\":$(js "$(sget .mode)"),\"extras\":$extras,\"skillVersion\":$(js "${PASSPORT_SKILLS_VERSION:-}")}"
 }
 live_ok() { # stage — reality wins over state.json for the parts that can break
   case $1 in
@@ -579,6 +580,15 @@ cloud_wait() { # proxy-id tries
   esac
 }
 
+cmd_mode() { # quick | guided: the user's choice at the start, recorded as the setup type
+  STAGE=setup-type
+  case ${1:-} in quick|guided) ;; *) die 1 usage "passport-onboard mode quick | mode guided";; esac
+  need jq; state_init
+  sset '.mode = $v' "$1"; mark_done setup-type
+  [ "$1" = quick ] && mark_done welcome   # quick setup skips the welcome's curl and diagram
+  emit "{\"mode\":$(js "$1")}"
+}
+
 cmd_cli() {
   STAGE=cli
   case ${1:-} in
@@ -646,6 +656,7 @@ call_verify() { # the agent's own call through the Proxy: tells a Proxy problem 
   # This call lands in the audit log too: move the baseline, so call check still waits for the user's own.
   sleep 2; sset '.call.seen = ($v | tonumber)' "$(audit_events "$ref" | wc -l | tr -d ' ')"
   if [ "$st" = authenticated ] && [ "$len" = 19 ]; then
+    [ "$(sget .mode)" = quick ] && mark_done cli   # quick setup's proof is this call; guided waits for the user's own
     emit "{\"pass\":true,\"http\":$(js "$API_STATUS"),\"pointer\":$(js "$ref"),\"keyReceived\":$(js "$key"),\"keyLength\":$len}"
   else
     die 1 demo_failed "The call through the Proxy didn't pass (HTTP $API_STATUS, received ${key:-nothing}, length ${len:-?}${PROXY_ERR:+, proxy error $PROXY_ERR}). See troubleshooting.md."
@@ -944,6 +955,7 @@ usage() {
   cat <<EOF
 passport-onboard — agent-side helper for the passport-setup skill (the user never runs it)
   status [--line]      where setup stands; --line prints the progress line
+  mode quick|guided    the user's choice at the start: quick setup, or learn how it works as we go
   mark <stage>         record a stage the user finished ($STAGES)
   doctor               machine check
   vault up             start the Secret Vault (HashiCorp) (persistent, unlocks itself), seed the demo secret
@@ -954,7 +966,8 @@ passport-onboard — agent-side helper for the passport-setup skill (the user ne
   proxy start          start the Proxy from proxy.env and wait until it registers
   demo plan|apply      the sample API's objects, made with the setup key
   cli check            is the Passport CLI signed in, and its daemon running
-  call plan|check|verify  the user's before/after calls; check reads the Proxy's audit log
+  call plan|check|verify  the user's before/after calls; check reads the Proxy's audit log;
+                       verify is the agent's own call (quick setup's proof)
   handson plan|apply|check|verify|rotate plan|rotate check|finish
                        optional: the setup key into the Secret Vault, then rotated in it
   own plan --name N --host H --method M --path P --header H [--scheme S] | own apply | own check
@@ -964,6 +977,7 @@ EOF
 
 case ${1:-} in
   status) shift; cmd_status "$@";;
+  mode) shift; cmd_mode "$@";;
   mark) shift; cmd_mark "$@";;
   doctor) cmd_doctor;;
   vault) shift; cmd_vault "$@";;
