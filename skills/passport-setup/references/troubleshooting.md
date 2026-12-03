@@ -22,7 +22,7 @@ don't retry silently. What has been tested is in `verification.md`.
 | `key_rejected` | Passport Cloud refused the API key (401/403) | The user creates a new key at `<app>/me/api-keys` and saves it with the command in `error.hint`. |
 | `not_admin` | The key belongs to a team member | The user creates the key as a team admin, or signs up fresh with a new team. |
 | `other_proxy_configuration` | The team already has a Proxy Configuration that isn't the one in `proxy.env` | The user deletes it in the app. The skill never deletes it. |
-| `team_unknown` | `PASSPORT_PROXY_ALLOWED_TEAM_IDS` is blank: the app gave two lines, without the team | Take the API key first (stages.md, Set up a test call, items 1 and 2), then `proxy start` again. |
+| `team_unknown` | `PASSPORT_PROXY_ALLOWED_TEAM_IDS` is blank: the user missed the team line, or the app gave two lines | Take the API key first, with the Proxy stage's opening for it (stages.md, Deploy the Proxy, item 3), then `key check` and `proxy start` again. Don't ask for the line again: `key check` reads the team from the key. |
 | `team_mismatch` | The API key is for another team than the Proxy's lines | The user creates the key in the team they signed up with and saves it again; `key check`. |
 | `proxy_not_ready` | The Proxy runs but didn't finish starting in 60 s | Read `error.logs`; say in one or two lines what it says is wrong. |
 | `proxy_id_empty`, `proxy_token_empty` | `PASSPORT_PROXY_ID` or `PASSPORT_PROXY_TOKEN` in `proxy.env` is blank | The user copies both lines from the Proxy Configuration in the app and runs the save command from the Proxy stage (step 4). If they ran it already, look for `enrollment_paste_bad` first. |
