@@ -506,7 +506,13 @@ proxy_start() {
   # Pasted by hand, the app's team line sits next to the template's empty one: the value wins.
   local t; t=$(sed -n 's/^PASSPORT_PROXY_ALLOWED_TEAM_IDS=//p' "$f" | tr -d '\r' | grep -v '^[[:space:]]*$' | tail -1)
   [ -n "$t" ] && env_set "$f" PASSPORT_PROXY_ALLOWED_TEAM_IDS "$t"
-  [ -n "$(env_get "$f" PASSPORT_PROXY_ALLOWED_TEAM_IDS)" ] || die 3 team_unknown "The paste had no team line (PASSPORT_PROXY_ALLOWED_TEAM_IDS), so the Proxy doesn't know which team it serves. Save a Passport API key, and I read the team from it: $API_KEY_PASTE_CMD"
+  # No team line, but a saved API key: key check reads the team from it (and checks the key), so the
+  # agent runs one command, not two with a message between them.
+  if [ -z "$(env_get "$f" PASSPORT_PROXY_ALLOWED_TEAM_IDS)" ] && [ -n "$(env_get "$ONB/api-key.env" PASSPORT_API_KEY)" ]; then
+    local kc krc; kc=$(key_check); krc=$?
+    [ "$krc" -eq 0 ] || { printf '%s\n' "$kc"; exit "$krc"; }
+  fi
+  [ -n "$(env_get "$f" PASSPORT_PROXY_ALLOWED_TEAM_IDS)" ] || die 3 team_unknown "The paste had no team line (PASSPORT_PROXY_ALLOWED_TEAM_IDS), so the Proxy doesn't know which team it serves. Save a Passport API key, then run proxy start again: it reads the team from the key. $API_KEY_PASTE_CMD"
   vault_ok || die 3 vault_down "The Secret Vault (HashiCorp) isn't running. Run: passport-onboard vault up"
   env_set "$f" PASSPORT_PROXY_HEARTBEAT_ENABLED true   # older proxy.env files lack it; without it the Proxy never registers
   sha=$(openssl dgst -sha256 "$f" | awk '{print $NF}')

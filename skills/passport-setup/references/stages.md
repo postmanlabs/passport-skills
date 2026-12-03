@@ -135,12 +135,11 @@ comes in the next step, to register the sample API.
      with Set up a test call, item 1, but open with **"Your Proxy needs to
      know which team it serves. A Passport API key tells me."** in place of
      everything before *Run this in your terminal tab*: the Proxy isn't live
-     yet, so never say "Passport is set up" here. When they say done: `key
-     check`, which writes the team into `proxy.env`, and on a pass `proxy
-     start` again in the same turn, with no message between them (item 2's
-     "Your key works…" claims a Healthy Proxy, which isn't running yet).
-     `proxy start` then waits for Passport Cloud to report the Proxy Healthy
-     and returns `cloudStatus` healthy: carry on from that case below.
+     yet, so never say "Passport is set up" here. When they say done: `proxy
+     start` again, and nothing else. It checks the key itself (the same
+     errors as `key check`, item 2), takes the team from it, starts the
+     Proxy and waits for Passport Cloud to report it Healthy: carry on from
+     the `cloudStatus` healthy case below.
    - `data.cloudStatus` is `"unchecked"` (the usual case): the Proxy is up on
      this machine; Passport Cloud confirms it in the next step. One message
      holds the *Proxy live* banner, then **"Your Proxy is running. Open
@@ -486,9 +485,9 @@ the user asks why or how, answer in one or two sentences, then go on.
   item 2 of the stage as written (the command, the paste note, the by-hand
   fallback); no list of files. When the Proxy starts with `cloudStatus`
   `"unchecked"`: the *Proxy live* banner, **"Your Proxy is running."**, and
-  the API key (Set up a test call, item 1) in the same message. No
-  console, no app link. `team_unknown` (no team line): take the API key
-  first, with the stage's opening for it; when `proxy start` then comes back with
+  the API key (Set up a test call, item 1) in the same message. The banner
+  stays a `text` block, never a word. No console, no app link. `team_unknown` (no team line): take the API key
+  first, with the stage's opening for it, then `proxy start` again; when `proxy start` then comes back with
   `cloudStatus` healthy, go straight to `demo apply` as below. Errors: as in
   the stage.
 - **Set up a test call**: when `key check` passes, or `proxy start`
