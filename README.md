@@ -38,6 +38,12 @@ your own curl call made with a secret reference, needs Passport CLI 0.9.6, and m
 API key an optional step (passport-public-api needs it). 0.5.1 renames two terms: a *Vault Reference*
 says where a secret lives (the API's `secret-references`), and a *secret reference* is the `{{vault:…}}` value
 in your call. A Proxy it starts names its CA `passport-proxy-<Proxy ID>`.
+0.5.2 shows setup as three steps (get ready, get the Proxy live, make your first call), with
+everything after them optional.
+0.5.3 gets the Proxy live before asking for a Passport API key: the app's Proxy Configuration lines
+carry the team, and the key is saved to register the sample API.
+0.5.4 asks at the start: quick setup (the setup, then the agent's own call through the Proxy as
+proof, ending on the app's setup page) or learn as you go (the full walkthrough).
 
 **Coming from 0.3.x:**
 - Set up on AWS? 0.4.0 can't remove it. Use the old guide's

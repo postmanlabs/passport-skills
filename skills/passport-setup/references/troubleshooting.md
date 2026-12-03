@@ -22,13 +22,15 @@ don't retry silently. What has been tested is in `verification.md`.
 | `key_rejected` | Passport Cloud refused the API key (401/403) | The user creates a new key at `<app>/me/api-keys` and saves it with the command in `error.hint`. |
 | `not_admin` | The key belongs to a team member | The user creates the key as a team admin, or signs up fresh with a new team. |
 | `other_proxy_configuration` | The team already has a Proxy Configuration that isn't the one in `proxy.env` | The user deletes it in the app. The skill never deletes it. |
-| `team_unknown` | `PASSPORT_PROXY_ALLOWED_TEAM_IDS` is blank | Run `key check` first. |
+| `team_unknown` | `PASSPORT_PROXY_ALLOWED_TEAM_IDS` is blank: the user missed the team line, or the app gave two lines | Take the API key first, with the Proxy stage's opening for it (stages.md, Deploy the Proxy, item 3), then `proxy start` again: it checks the key and reads the team from it. Don't ask for the line again. |
+| `team_mismatch` | The API key is for another team than the Proxy's lines | The user creates the key in the team they signed up with and saves it again; `key check`. |
+| `proxy_not_ready` | The Proxy runs but didn't finish starting in 60 s | Read `error.logs`; say in one or two lines what it says is wrong. |
 | `proxy_id_empty`, `proxy_token_empty` | `PASSPORT_PROXY_ID` or `PASSPORT_PROXY_TOKEN` in `proxy.env` is blank | The user copies both lines from the Proxy Configuration in the app and runs the save command from the Proxy stage (step 4). If they ran it already, look for `enrollment_paste_bad` first. |
 | `enrollment_paste_bad` | The save command ran, but the paste didn't hold both `PASSPORT_PROXY_ID=…` and `PASSPORT_PROXY_TOKEN=…` (one line only, or something else on the clipboard). The script deleted it | The user copies both lines again with the copy button and reruns the command in `error.hint`. |
 | `image_pull` | The Proxy image couldn't be downloaded | See **Proxy image**. |
 | `proxy_run` | `docker run` failed for the Proxy | Ports 8443/8081 (and 443/80 with the `.localhost` names) must be free: `doctor`. |
 | `proxy_crashed` | The Proxy exited or keeps restarting; the script stopped it | Read `error.logs`: the Proxy names the setting or key at fault. Fix it, then rerun `proxy start`. Keys that don't match what Passport Cloud holds: **Proxy keys lost**. |
-| `proxy_env_duplicate` | `proxy.env` has `PASSPORT_PROXY_ID` or `PASSPORT_PROXY_TOKEN` twice: the user edited it by hand and pasted the app's two lines next to the empty ones, not over them | The user deletes the empty line of each pair and saves. |
+| `proxy_env_duplicate` | `proxy.env` has `PASSPORT_PROXY_ID` or `PASSPORT_PROXY_TOKEN` twice: the user edited it by hand and pasted the app's lines next to the empty ones, not over them | The user deletes the empty line of each pair and saves. |
 | `proxy_not_found` | No Proxy Configuration in the team has the `PASSPORT_PROXY_ID` in `proxy.env` | The user copies both lines again from the app and saves them with the command in `error.hint`. |
 | `proxy_setup_expired` | The enrollment token expired or was revoked before the Proxy registered | The user makes a new token on the Proxy Configuration page (`<app>/access-proxies`) and saves it with the command in `error.hint`; rerun `proxy start`. |
 | `proxy_disabled` | The Proxy Configuration is disabled in the app | The user enables it, then rerun `proxy start`. |

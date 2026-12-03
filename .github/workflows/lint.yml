@@ -20,9 +20,12 @@ jobs:
         run: |
           export PASSPORT_ONBOARD_HOME="$(mktemp -d)" PASSPORT_ONBOARD_PREFIX=citest
           S="$SKILL/scripts/passport-onboard"
-          "$S" status | jq -e '.ok and .data.next == "welcome"'
-          "$S" mark welcome | jq -e '.data.marked == "welcome"'
-          [ "$("$S" status --line)" = "[#-------] 1/8 done · next: Choose your setup" ]
+          "$S" status | jq -e '.ok and .data.next == "setup-type"'
+          [ "$("$S" status --line)" = "[---] Step 1 of 3, Get ready · next: Choose your setup" ]
+          "$S" mode guided | jq -e '.data.mode == "guided"'
+          [ "$("$S" status --line)" = "[---] Step 1 of 3, Get ready · next: How Passport works" ]
+          "$S" mode quick | jq -e '.data.mode == "quick"'
+          "$S" status | jq -e '.data.mode == "quick" and .data.next == "machine-check"'
           "$S" demo plan | jq -e '.data.objects | length == 5'
           "$S" handson plan | jq -e '.data.objects[3].path == "/public/v1/*"'
           "$S" own plan --name stripe --host api.stripe.com --method get --path '/v1/*' --header Authorization --scheme Bearer \
@@ -31,6 +34,7 @@ jobs:
           set +e
           "$S" own plan --name passport-proxy-local-e2e --host a --path /x --header h >/dev/null; [ $? -eq 1 ] || exit 1
           "$S" mark nope >/dev/null; [ $? -eq 1 ] || exit 1
+          "$S" mode fast >/dev/null; [ $? -eq 1 ] || exit 1
           "$S" proxy prepare >/dev/null; [ $? -eq 3 ] || exit 1
           "$S" key check >/dev/null; [ $? -eq 3 ] || exit 1
       - name: JSON validity

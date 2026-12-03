@@ -4,7 +4,7 @@ Show one in a `text` code block, as written, at the top of the message for
 its milestone. Never anywhere else, and never twice for the same milestone in
 one session.
 
-## Proxy live (the Proxy reports Healthy, Deploy the Proxy step 5)
+## Proxy live (the Proxy is up, `proxy start`: Deploy the Proxy item 3)
 
 ```text
 ████  ████   ███  █   █ █   █    █     ███ █   █ █████
@@ -14,7 +14,7 @@ one session.
 █     █   █  ███  █   █   █      █████ ███   █   █████
 ```
 
-## It works (the user's call with a secret reference passed, `call check`)
+## It works (the user's call with a secret reference passed, `call check`; in quick setup, `call verify`)
 
 ```text
 ███ █████    █   █  ███  ████  █   █  ████ █

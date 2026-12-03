@@ -28,7 +28,10 @@ DEMO_RG="Passport demo API" HANDSON_RG="Passport public API"   # a Resource Grou
 API_HOST=${PASSPORT_API_URL#https://}; API_HOST=${API_HOST%%/*}
 # The setup itself, in order. Securing the Passport API key and rotating it (handson) are optional
 # extras after it, so they aren't on the progress line.
-STAGES="welcome setup-type machine-check account vault proxy demo cli"
+# The setup type comes first: it holds the quick-or-guided choice, and quick setup skips the welcome.
+STAGES="setup-type welcome machine-check account vault proxy demo cli"
+# The three steps the user sees, each a run of stages. Setup is done once the Proxy is live; step 3 verifies it.
+STEPS="Get ready:setup-type welcome machine-check account|Get the Proxy live:vault proxy|Verify:demo cli"
 STAGE=status
 
 # ---------- output ----------
@@ -36,6 +39,7 @@ js() { local s=${1//\\/\\\\}; s=${s//\"/\\\"}; s=${s//$'\n'/\\n}; s=${s//$'\t'/\
 emit() { # data-json [who say run]
   local data=${1:-}; [ -n "$data" ] || data='{}'
   printf '{"ok":true,"stage":%s,"data":%s' "$(js "$STAGE")" "$data"
+  [ -s "$STATE" ] && printf ',"line":%s' "$(js "$(progress_line)")"   # copy this as the message's first line
   [ $# -ge 2 ] && printf ',"next":{"who":%s,"say":%s,"run":%s}' "$(js "$2")" "$(js "${3:-}")" "$(js "${4:-}")"
   printf '}\n'
 }
@@ -47,9 +51,9 @@ die() { # exit-code code hint [logs]
 need() { local t; for t in "$@"; do command -v "$t" >/dev/null 2>&1 || die 3 missing_tool "$t is not installed. Run: passport-onboard doctor"; done; }
 stage_name() {
   case $1 in
-    welcome) echo Welcome;; setup-type) echo "Choose your setup";; machine-check) echo "Check prerequisites";;
+    welcome) echo "How Passport works";; setup-type) echo "Choose your setup";; machine-check) echo "Check prerequisites";;
     account) echo "Sign in to the app";; vault) echo "Start the Secret Vault";; proxy) echo "Deploy the Proxy";;
-    demo) echo "Register the sample API";; cli) echo "Sign in and call it with a secret reference";;
+    demo) echo "Set up a test call";; cli) echo "Make the test call";;
     *) return 1;;
   esac
 }
@@ -82,7 +86,8 @@ env_set() { # file key value — replaces the KEY= line, keeps comments and ever
 API_KEY_PASTE_CMD="(umask 077; printf 'Open $PASSPORT_APP_URL/me/api-keys, create an API key, copy it, and paste it here (it stays hidden): '; read -rs k; echo; [ -n \"\$k\" ] && printf 'PASSPORT_API_KEY=%s\\n' \"\$k\" > ~/.passport/onboarding/api-key.env && echo 'Saved to ~/.passport/onboarding/api-key.env.' || echo 'Nothing saved. Run this again.')"
 # The second writes the app's two lines to proxy-enrollment.env, as it can't edit proxy.env in
 # place with shell built-ins alone. proxy start moves them into proxy.env, then deletes it.
-ENROLL_PASTE_CMD="(umask 077; printf 'Open $PASSPORT_APP_URL/access-proxies, create a Proxy Configuration, copy its two lines with the copy button, and paste them here (they stay hidden): '; read -rs a; read -rs b; echo; printf '%s\\n%s\\n' \"\$a\" \"\$b\" > ~/.passport/onboarding/proxy-enrollment.env && echo 'Saved to ~/.passport/onboarding/proxy-enrollment.env. They move into proxy.env when the Proxy starts.')"
+# Two lines from an older app (ID, token) or three (and the team ID): the third read waits a second, then goes on.
+ENROLL_PASTE_CMD="(umask 077; printf 'Open $PASSPORT_APP_URL/access-proxies, create a Proxy Configuration, copy its lines with the copy button, and paste them here (they stay hidden): '; read -rs a; read -rs b; c=; read -rs -t 1 c; echo; printf '%s\\n%s\\n%s\\n' \"\$a\" \"\$b\" \"\$c\" > ~/.passport/onboarding/proxy-enrollment.env && echo 'Saved to ~/.passport/onboarding/proxy-enrollment.env. They move into proxy.env when the Proxy starts.')"
 # A secret straight into the Secret Vault (HashiCorp), through its container: no vault CLI needed on
 # the machine, no file. The root token goes by name (-e VAULT_TOKEN), so it stays out of docker's argv.
 store_cmd() { # path-under-secret/ prompt (no single quotes)
@@ -91,10 +96,13 @@ store_cmd() { # path-under-secret/ prompt (no single quotes)
 merge_enrollment() {
   local s=$ONB/proxy-enrollment.env id tok
   [ -e "$s" ] || return 0
-  id=$(env_get "$s" PASSPORT_PROXY_ID); tok=$(env_get "$s" PASSPORT_PROXY_TOKEN)
+  local team
+  id=$(env_get "$s" PASSPORT_PROXY_ID); tok=$(env_get "$s" PASSPORT_PROXY_TOKEN); team=$(env_get "$s" PASSPORT_PROXY_ALLOWED_TEAM_IDS)
   rm -f "$s"
   [ -n "$id" ] && [ -n "$tok" ] || die 2 enrollment_paste_bad "The paste didn't hold both lines, PASSPORT_PROXY_ID=… and PASSPORT_PROXY_TOKEN=…. Copy them again with the copy button in the app, then rerun: $ENROLL_PASTE_CMD"
   env_set "$ONB/proxy.env" PASSPORT_PROXY_ID "$id" && env_set "$ONB/proxy.env" PASSPORT_PROXY_TOKEN "$tok"
+  # The team the Proxy serves: on the app's third line, or later from the API key (key check).
+  case $team in ''|*[!A-Za-z0-9_-]*) ;; *) env_set "$ONB/proxy.env" PASSPORT_PROXY_ALLOWED_TEAM_IDS "$team";; esac
 }
 
 # ---------- small checks ----------
@@ -209,28 +217,43 @@ active_grant() { # NS RG EP → grant id covering the Endpoint
 }
 
 # ---------- commands ----------
+# Sets PL_NEXT, PL_DONE (JSON list), PL_N and PL_TEXT: what's done (checked against Docker and the CLI),
+# the next stage, and the progress line, which counts the three steps, not the stages.
+progress_calc() {
+  local s bar='' part rest=$STEPS step_no=0 step_name='' steps=0 i=0
+  PL_NEXT='' PL_DONE='' PL_N=0
+  for s in $STAGES; do
+    if is_done "$s" && live_ok "$s"; then
+      PL_N=$((PL_N + 1)); PL_DONE="$PL_DONE${PL_DONE:+,}$(js "$s")"
+    elif [ -z "$PL_NEXT" ]; then PL_NEXT=$s; fi
+  done
+  while [ -n "$rest" ]; do
+    part=${rest%%|*}; [ "$part" = "$rest" ] && rest='' || rest=${rest#*|}
+    steps=$((steps + 1))
+    if [ -n "$PL_NEXT" ] && [ "$step_no" -eq 0 ]; then
+      case " ${part#*:} " in *" $PL_NEXT "*) step_no=$steps; step_name=${part%%:*};; esac
+    fi
+  done
+  while [ $i -lt "$steps" ]; do i=$((i + 1)); if [ -z "$PL_NEXT" ] || [ $i -lt "$step_no" ]; then bar="$bar#"; else bar="$bar-"; fi; done
+  if [ -n "$PL_NEXT" ]; then PL_TEXT="[$bar] Step $step_no of $steps, $step_name · next: $(stage_name "$PL_NEXT")"
+  else PL_TEXT="[$bar] Passport is set up and verified"; fi
+}
+progress_line() { progress_calc; printf '%s' "$PL_TEXT"; }
+
 cmd_status() {
-  local os line=false s next='' done_list='' n=0 total=0 bar=''
+  local os line=false
   [ "${1:-}" = --line ] && line=true
   os=$(uname -s)
   case $os in Darwin|Linux) ;; *) die 3 unsupported_os "Passport setup supports macOS and Linux. Windows isn't supported yet.";; esac
   need jq
   state_init
-  for s in $STAGES; do
-    total=$((total + 1))
-    if is_done "$s" && live_ok "$s"; then
-      n=$((n + 1)); done_list="$done_list${done_list:+,}$(js "$s")"
-    elif [ -z "$next" ]; then next=$s; fi
-  done
-  local i=0 line_text
-  while [ $i -lt "$total" ]; do i=$((i + 1)); if [ $i -le "$n" ]; then bar="$bar#"; else bar="$bar-"; fi; done
-  local label=''; [ -n "$next" ] && label=$(stage_name "$next")
-  [ -n "$next" ] && line_text="[$bar] $n/$total done · next: $label" || line_text="[$bar] $total/$total done · Passport is set up"
+  progress_calc
+  local line_text=$PL_TEXT next=$PL_NEXT done_list=$PL_DONE n=$PL_N
   if $line; then printf '%s\n' "$line_text"; return 0; fi
   # The optional extras after setup: where each stands, so a resumed session offers only what's left.
   local extras
   extras="{\"ownApi\":$([ -n "$(sget .own.grant)" ] && echo true || echo false),\"keySecured\":$([ "$(sget .handson.verified)" = true ] && echo true || echo false),\"keyRotated\":$([ "$(sget .handson.rotated)" = true ] && echo true || echo false),\"setupKeyInFile\":$([ -n "$(env_get "$ONB/api-key.env" PASSPORT_API_KEY)" ] && echo true || echo false)}"
-  emit "{\"os\":$(js "$os"),\"done\":[${done_list}],\"next\":$(js "$next"),\"resume\":$([ "$n" -gt 0 ] && echo true || echo false),\"line\":$(js "$line_text"),\"extras\":$extras,\"skillVersion\":$(js "${PASSPORT_SKILLS_VERSION:-}")}"
+  emit "{\"os\":$(js "$os"),\"done\":[${done_list}],\"next\":$(js "$next"),\"resume\":$([ "$n" -gt 0 ] && echo true || echo false),\"line\":$(js "$line_text"),\"mode\":$(js "$(sget .mode)"),\"extras\":$extras,\"skillVersion\":$(js "${PASSPORT_SKILLS_VERSION:-}"),\"docsUrl\":$(js "${PASSPORT_DOCS_URL:-}")}"
 }
 live_ok() { # stage — reality wins over state.json for the parts that can break
   case $1 in
@@ -436,16 +459,24 @@ key_check() {
       [ -n "$team" ] || die 1 me_shape "GET /public/v1/me returned no teamId"
       [ "$role" = admin ] || die 3 not_admin "This API key belongs to a team member, not an admin. Create the key as a team admin, or sign up fresh with a new team."
       sset '.teamId = $v' "$team"
-      [ -s "$ONB/proxy.env" ] && env_set "$ONB/proxy.env" PASSPORT_PROXY_ALLOWED_TEAM_IDS "$team"
+      local pteam=''
+      if [ -s "$ONB/proxy.env" ]; then
+        merge_enrollment
+        pteam=$(env_get "$ONB/proxy.env" PASSPORT_PROXY_ALLOWED_TEAM_IDS)
+        [ -z "$pteam" ] || [ "$pteam" = "$team" ] || die 2 team_mismatch "This API key is for another team than your Proxy's. Create the key in the team you signed up with, at $PASSPORT_APP_URL/me/api-keys, then save it again: $API_KEY_PASTE_CMD"
+        env_set "$ONB/proxy.env" PASSPORT_PROXY_ALLOWED_TEAM_IDS "$team"
+      fi
       mark_done account
       api GET /public/v1/proxies
       if [ "$API_STATUS" = 200 ]; then
-        [ -s "$ONB/proxy.env" ] && merge_enrollment
         pid=$(env_get "$ONB/proxy.env" PASSPORT_PROXY_ID)
         if jq -e --arg id "$pid" '[.data[]? | select(.id != $id)] | length > 0' "$API_BODY" >/dev/null; then
           die 2 other_proxy_configuration "Your team already has a Proxy Configuration that isn't the one in proxy.env. If you just created it, save its two lines first: $ENROLL_PASTE_CMD Otherwise delete it in the app ($PASSPORT_APP_URL/access-proxies), then continue. The skill never deletes it."
         fi
-        emit "{\"teamId\":$(js "$team"),\"admin\":true,\"proxyListChecked\":true}"
+        # The Proxy came up before there was a key: now Passport Cloud confirms it's registered and Healthy.
+        CLOUD=unchecked
+        if [ -n "$pid" ] && running "$PROXY_C"; then cloud_wait "$pid" 12; fi
+        emit "{\"teamId\":$(js "$team"),\"admin\":true,\"proxyListChecked\":true,\"proxyCloudStatus\":$([ "$CLOUD" = unknown ] && echo null || { [ "$CLOUD" = unchecked ] && echo '"unchecked"' || echo "$CLOUD"; })}"
       else
         emit "{\"teamId\":$(js "$team"),\"admin\":true,\"proxyListChecked\":false,\"note\":$(js "Couldn't list Proxy Configurations (HTTP $API_STATUS); check Proxy Configuration in the app instead")}"
       fi;;
@@ -472,7 +503,16 @@ proxy_start() {
     local cn; cn="passport-proxy-$(env_get "$f" PASSPORT_PROXY_ID)"
     case $cn in *[!A-Za-z0-9._-]*) ;; *) [ ${#cn} -le 64 ] && env_set "$f" PASSPORT_PROXY_CA_COMMON_NAME "$cn";; esac
   fi
-  [ -n "$(env_get "$f" PASSPORT_PROXY_ALLOWED_TEAM_IDS)" ] || die 3 team_unknown "Team ID not known yet. Run: passport-onboard key check"
+  # Pasted by hand, the app's team line sits next to the template's empty one: the value wins.
+  local t; t=$(sed -n 's/^PASSPORT_PROXY_ALLOWED_TEAM_IDS=//p' "$f" | tr -d '\r' | grep -v '^[[:space:]]*$' | tail -1)
+  [ -n "$t" ] && env_set "$f" PASSPORT_PROXY_ALLOWED_TEAM_IDS "$t"
+  # No team line, but a saved API key: key check reads the team from it (and checks the key), so the
+  # agent runs one command, not two with a message between them.
+  if [ -z "$(env_get "$f" PASSPORT_PROXY_ALLOWED_TEAM_IDS)" ] && [ -n "$(env_get "$ONB/api-key.env" PASSPORT_API_KEY)" ]; then
+    local kc krc; kc=$(key_check); krc=$?
+    [ "$krc" -eq 0 ] || { printf '%s\n' "$kc"; exit "$krc"; }
+  fi
+  [ -n "$(env_get "$f" PASSPORT_PROXY_ALLOWED_TEAM_IDS)" ] || die 3 team_unknown "The paste had no team line (PASSPORT_PROXY_ALLOWED_TEAM_IDS), so the Proxy doesn't know which team it serves. Save a Passport API key, then run proxy start again: it reads the team from the key. $API_KEY_PASTE_CMD"
   vault_ok || die 3 vault_down "The Secret Vault (HashiCorp) isn't running. Run: passport-onboard vault up"
   env_set "$f" PASSPORT_PROXY_HEARTBEAT_ENABLED true   # older proxy.env files lack it; without it the Proxy never registers
   sha=$(openssl dgst -sha256 "$f" | awk '{print $NF}')
@@ -495,35 +535,72 @@ proxy_start() {
       || die 1 proxy_run "docker run failed for the Proxy. Check ports 8443/8081 (and 443/80) are free."
   fi
   # Proof of registration is Passport Cloud's status for this Proxy ID, never a log line: log
-  # wording changes with the Proxy. The logs go back to the agent to read when it isn't healthy.
-  local pid r0 cloud=null logs
-  pid=$(env_get "$f" PASSPORT_PROXY_ID); r0=$(restarts "$PROXY_C")
-  for i in $(seq 1 18); do   # about 90 s: enrollment, then the first heartbeat
+  # wording changes with the Proxy. With no API key yet (the usual order), that check waits for
+  # key check; until then the Proxy only has to come up on this machine.
+  local pid
+  pid=$(env_get "$f" PASSPORT_PROXY_ID)
+  if [ -n "$(env_get "$ONB/api-key.env" PASSPORT_API_KEY)" ]; then
+    cloud_wait "$pid" 18 || true
+  else
+    local_wait
+  fi
+  mark_done proxy
+  emit "{\"container\":$(js "$PROXY_C"),\"proxyId\":$(js "$pid"),\"registered\":$([ "$CLOUD" = '"healthy"' ] && echo true || echo null),\"proxyUrl\":$(js "$(env_get "$f" PASSPORT_PROXY_PUBLIC_URL)"),\"consoleUrl\":$(js "$(env_get "$f" PASSPORT_PROXY_PUBLIC_MANAGEMENT_URL)/console"),\"consoleUser\":$(js "$(env_get "$f" PASSPORT_PROXY_CONSOLE_USER)"),\"accessProxiesUrl\":$(js "$PASSPORT_APP_URL/access-proxies"),\"cloudStatus\":$([ "$CLOUD" = unknown ] && echo null || { [ "$CLOUD" = unchecked ] && echo '"unchecked"' || echo "$CLOUD"; })$([ "$CLOUD" = unknown ] && printf ',"logs":%s' "$(js "$PROXY_LOGS")")}"
+}
+
+# The Proxy is up on this machine: running, not restarting, and answering /readyz (startup done).
+local_wait() {
+  local r0 i
+  r0=$(restarts "$PROXY_C"); CLOUD=unchecked
+  for i in $(seq 1 12); do   # about 60 s
+    { running "$PROXY_C" && [ "$(restarts "$PROXY_C")" = "$r0" ]; } || break
+    curl -sf -m 3 http://127.0.0.1:8081/readyz >/dev/null 2>&1 && return 0
+    sleep 5
+  done
+  proxy_crash_check "$r0"
+  die 1 proxy_not_ready "The Proxy is running but didn't finish starting in 60 s. Its last log lines are in error.logs." "$(docker logs --tail 30 "$PROXY_C" 2>&1 | redact)"
+}
+proxy_crash_check() { # restart count before
+  if ! running "$PROXY_C" || [ "$(restarts "$PROXY_C")" != "$1" ]; then
+    docker stop "$PROXY_C" >/dev/null 2>&1   # our own container: stop the restart loop until the fix is in
+    die 1 proxy_crashed "The Proxy stopped or keeps restarting. Its last log lines are in error.logs." "$(docker logs --tail 30 "$PROXY_C" 2>&1 | redact)"
+  fi
+}
+# Passport Cloud's status for this Proxy ID, asked with the API key every 5 s, up to <tries> times.
+# Sets CLOUD (the JSON status, null when Passport Cloud has no such Proxy, unknown when it can't be
+# asked) and PROXY_LOGS; dies with the fix when it isn't healthy.
+cloud_wait() { # proxy-id tries
+  local r0 i
+  r0=$(restarts "$PROXY_C"); CLOUD=null
+  for i in $(seq 1 "$2"); do
     { running "$PROXY_C" && [ "$(restarts "$PROXY_C")" = "$r0" ]; } || break   # exited, or the restart policy is looping
     api GET /public/v1/proxies
     if [ "$API_STATUS" = 200 ]; then
-      cloud=$(jq -c --arg id "$pid" '[.data[]? | select(.id == $id) | .status][0] // null' "$API_BODY" 2>/dev/null) || cloud=null
-      [ "$cloud" = '"healthy"' ] && break
+      CLOUD=$(jq -c --arg id "$1" '[.data[]? | select(.id == $id) | .status][0] // null' "$API_BODY" 2>/dev/null) || CLOUD=null
+      [ "$CLOUD" = '"healthy"' ] && break
     else
-      cloud=unknown; [ "$i" -ge 6 ] && break   # can't ask Passport Cloud: give the Proxy 30 s, then hand over the logs
+      CLOUD=unknown; [ "$i" -ge 6 ] && break   # can't ask Passport Cloud: give the Proxy 30 s, then hand over the logs
     fi
     sleep 5
   done
-  logs=$(docker logs --tail 30 "$PROXY_C" 2>&1 | redact)
-  if ! running "$PROXY_C" || [ "$(restarts "$PROXY_C")" != "$r0" ]; then
-    docker stop "$PROXY_C" >/dev/null 2>&1   # our own container: stop the restart loop until the fix is in
-    die 1 proxy_crashed "The Proxy stopped or keeps restarting. Its last log lines are in error.logs." "$logs"
-  fi
-  case $cloud in
-    '"healthy"'|unknown) ;;
-    null) die 2 proxy_not_found "Passport Cloud has no Proxy Configuration with the PASSPORT_PROXY_ID in $f. Copy its two lines again from $PASSPORT_APP_URL/access-proxies and save them with: $ENROLL_PASTE_CMD" "$logs";;
-    '"setup_expired"') die 2 proxy_setup_expired "The enrollment token expired or was revoked. Create a new one on the Proxy Configuration page ($PASSPORT_APP_URL/access-proxies) and save it again with: $ENROLL_PASTE_CMD" "$logs";;
-    '"disabled"') die 2 proxy_disabled "This Proxy Configuration is disabled in the app. Enable it at $PASSPORT_APP_URL/access-proxies, then rerun." "$logs";;
-    *) die 2 proxy_not_healthy "Passport Cloud reports the Proxy as $cloud after 90 s. Its last log lines are in error.logs." "$logs";;
+  PROXY_LOGS=$(docker logs --tail 30 "$PROXY_C" 2>&1 | redact)
+  proxy_crash_check "$r0"
+  case $CLOUD in
+    '"healthy"'|unknown) return 0;;
+    null) die 2 proxy_not_found "Passport Cloud has no Proxy Configuration with the PASSPORT_PROXY_ID in $ONB/proxy.env. Copy its lines again from $PASSPORT_APP_URL/access-proxies and save them with: $ENROLL_PASTE_CMD Then I start the Proxy again with them." "$PROXY_LOGS";;
+    '"setup_expired"') die 2 proxy_setup_expired "The enrollment token expired or was revoked. Create a new one on the Proxy Configuration page ($PASSPORT_APP_URL/access-proxies) and save it again with: $ENROLL_PASTE_CMD Then I start the Proxy again." "$PROXY_LOGS";;
+    '"disabled"') die 2 proxy_disabled "This Proxy Configuration is disabled in the app. Enable it at $PASSPORT_APP_URL/access-proxies, then rerun." "$PROXY_LOGS";;
+    *) die 2 proxy_not_healthy "Passport Cloud reports the Proxy as $CLOUD. Its last log lines are in error.logs." "$PROXY_LOGS";;
   esac
-  mark_done proxy
-  [ "$cloud" = unknown ] && cloud=null
-  emit "{\"container\":$(js "$PROXY_C"),\"proxyId\":$(js "$pid"),\"registered\":$([ "$cloud" = '"healthy"' ] && echo true || echo null),\"proxyUrl\":$(js "$(env_get "$f" PASSPORT_PROXY_PUBLIC_URL)"),\"consoleUrl\":$(js "$(env_get "$f" PASSPORT_PROXY_PUBLIC_MANAGEMENT_URL)/console"),\"consoleUser\":$(js "$(env_get "$f" PASSPORT_PROXY_CONSOLE_USER)"),\"cloudStatus\":$cloud$([ "$cloud" = null ] && printf ',"logs":%s' "$(js "$logs")")}"
+}
+
+cmd_mode() { # quick | guided: the user's choice at the start, recorded as the setup type
+  STAGE=setup-type
+  case ${1:-} in quick|guided) ;; *) die 1 usage "passport-onboard mode quick | mode guided";; esac
+  need jq; state_init
+  sset '.mode = $v' "$1"; mark_done setup-type
+  [ "$1" = quick ] && mark_done welcome   # quick setup skips the welcome's curl and diagram
+  emit "{\"mode\":$(js "$1")}"
 }
 
 cmd_cli() {
@@ -593,6 +670,7 @@ call_verify() { # the agent's own call through the Proxy: tells a Proxy problem 
   # This call lands in the audit log too: move the baseline, so call check still waits for the user's own.
   sleep 2; sset '.call.seen = ($v | tonumber)' "$(audit_events "$ref" | wc -l | tr -d ' ')"
   if [ "$st" = authenticated ] && [ "$len" = 19 ]; then
+    [ "$(sget .mode)" = quick ] && mark_done cli   # quick setup's proof is this call; guided waits for the user's own
     emit "{\"pass\":true,\"http\":$(js "$API_STATUS"),\"pointer\":$(js "$ref"),\"keyReceived\":$(js "$key"),\"keyLength\":$len}"
   else
     die 1 demo_failed "The call through the Proxy didn't pass (HTTP $API_STATUS, received ${key:-nothing}, length ${len:-?}${PROXY_ERR:+, proxy error $PROXY_ERR}). See troubleshooting.md."
@@ -891,6 +969,7 @@ usage() {
   cat <<EOF
 passport-onboard — agent-side helper for the passport-setup skill (the user never runs it)
   status [--line]      where setup stands; --line prints the progress line
+  mode quick|guided    the user's choice at the start: quick setup, or learn how it works as we go
   mark <stage>         record a stage the user finished ($STAGES)
   doctor               machine check
   vault up             start the Secret Vault (HashiCorp) (persistent, unlocks itself), seed the demo secret
@@ -901,7 +980,8 @@ passport-onboard — agent-side helper for the passport-setup skill (the user ne
   proxy start          start the Proxy from proxy.env and wait until it registers
   demo plan|apply      the sample API's objects, made with the setup key
   cli check            is the Passport CLI signed in, and its daemon running
-  call plan|check|verify  the user's before/after calls; check reads the Proxy's audit log
+  call plan|check|verify  the user's before/after calls; check reads the Proxy's audit log;
+                       verify is the agent's own call (quick setup's proof)
   handson plan|apply|check|verify|rotate plan|rotate check|finish
                        optional: the setup key into the Secret Vault, then rotated in it
   own plan --name N --host H --method M --path P --header H [--scheme S] | own apply | own check
@@ -911,6 +991,7 @@ EOF
 
 case ${1:-} in
   status) shift; cmd_status "$@";;
+  mode) shift; cmd_mode "$@";;
   mark) shift; cmd_mark "$@";;
   doctor) cmd_doctor;;
   vault) shift; cmd_vault "$@";;
