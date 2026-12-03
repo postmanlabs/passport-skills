@@ -3,11 +3,13 @@
 Eight stages in order, then **Where to go from here**: optional extras the
 user picks from a list. The user sees the stages as three steps: **Get
 ready** (Choose your setup to Sign in to the app), **Get the Proxy live** (the Secret
-Vault and the Proxy) and **Make your first call** (the sample API and the
-call). Talk about those three steps, never "8 stages" or a stage's number.
+Vault and the Proxy) and **Verify** (the test call with the sample API).
+Passport is set up once the Proxy is live; say so, and present the last step
+as checking that it works. Talk about those three steps, never "8 stages" or a stage's number.
 Every stage message starts with the progress line from
-`passport-onboard status --line`, which counts the three steps. Copy that
-line exactly as printed; never redraw its bar. Values in `<angle brackets>` come from
+the `line` field of the last script output (or `status --line`), which
+counts the three steps. Copy that line exactly as printed: never redraw its
+bar or reword it. Values in `<angle brackets>` come from
 `references/urls.env` or from the script's JSON output. The script is always
 `"$SKILL_DIR/scripts/passport-onboard"`; the user never runs it.
 
@@ -97,7 +99,7 @@ comes in the next step, to register the sample API.
      enrollment token and team, which you save next. Read it to see how your
      Proxy is configured.**
    - **`api-key.env` will hold a Passport API key. You save it once the Proxy
-     is live, so I can register the sample API.**
+     is live, so I can verify the setup with a sample API.**
 
    **You never edit the keys."**
 2. The Proxy Configuration, in the same message. Say: **"Now the Proxy's ID,
@@ -129,7 +131,7 @@ comes in the next step, to register the sample API.
    `PASSPORT_PROXY_ID=`.
 3. When they say done: `passport-onboard proxy start`.
    - `team_unknown`: the app gave two lines, without the team. Take the API
-     key first (step 7, items 1 and 2), then run `proxy start` again. It then
+     key first (Set up a test call, items 1 and 2), then run `proxy start` again. It then
      waits for Passport Cloud to report the Proxy Healthy, as `key check`
      otherwise does.
    - `data.cloudStatus` is `"unchecked"` (the usual case): the Proxy is up on
@@ -153,13 +155,14 @@ comes in the next step, to register the sample API.
      lines what the Proxy says is wrong and what to change; never paste the
      logs.
 
-## 7. Register the sample API — agent, plan shown first
+## 7. Set up a test call — agent, plan shown first
 
 The API key first, unless `key check` already passed (it did when the Proxy
 started with `cloudStatus` healthy): then go straight to item 3.
 
-1. The API key. Say: **"To register the sample API, I need a Passport API
-   key. Run this in your terminal tab. It tells you where to get the key,
+1. The API key. Say: **"Passport is set up. Now I can help you verify it,
+   with a test call to a sample API. To register that API, I need a Passport
+   API key. Run this in your terminal tab. It tells you where to get the key,
    then waits for it:**
 
    ```bash
@@ -214,7 +217,7 @@ started with `cloudStatus` healthy): then go straight to item 3.
    setup page (`<PASSPORT_APP_URL>/setup`) now shows *Set up with your agent*
    as done.
 
-## 8. Sign in and call it with a secret reference — the user, in their own tab
+## 8. Make the test call — the user, in their own tab
 
 1. In the same message as the table, say: **"Everything the call needs now
    exists in the Passport app: the sample API, where its key lives, and your
@@ -476,14 +479,14 @@ the user asks why or how, answer in one or two sentences, then go on.
   item 2 of the stage as written (the command, the paste note, the by-hand
   fallback); no list of files. When the Proxy starts with `cloudStatus`
   `"unchecked"`: the *Proxy live* banner, **"Your Proxy is running."**, and
-  the API key (Register the sample API, item 1) in the same message. No
+  the API key (Set up a test call, item 1) in the same message. No
   console, no app link. `team_unknown` (the app gave two lines): take the
   API key first, as in the stage; when `proxy start` then comes back with
   `cloudStatus` healthy, go straight to `demo apply` as below. Errors: as in
   the stage.
-- **Register the sample API**: when `key check` passes, or `proxy start`
+- **Set up a test call**: when `key check` passes, or `proxy start`
   reported `cloudStatus` healthy, run `demo apply` straight away, never `demo
-  plan`: the user's choice of quick setup is the OK for it. No plan
+  plan`, in the same turn and with no text between the two calls: the user's choice of quick setup is the OK for it. No plan
   and no table. Say **"Your key works, and Passport Cloud reports your Proxy
   Healthy. I registered a sample API in your team, in the Namespace
   `passport-proxy-local-e2e`, with 7 days of access for you. Note: your
@@ -493,7 +496,7 @@ the user asks why or how, answer in one or two sentences, then go on.
   terminal tab, run `passport login`. If no browser opens, open the link it
   prints. Tell me when you're signed in."** An Access Request that isn't
   approved: as in the stage.
-- **Sign in and call it**: `cli check`, and on Linux the daemon start, as in
+- **Make the test call**: `cli check`, and on Linux the daemon start, as in
   the stage. Then `passport-onboard call verify`: your own call, not `call
   plan` and not the user's curl. It marks the setup done when it passes.
 

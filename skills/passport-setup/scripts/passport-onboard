@@ -30,8 +30,8 @@ API_HOST=${PASSPORT_API_URL#https://}; API_HOST=${API_HOST%%/*}
 # extras after it, so they aren't on the progress line.
 # The setup type comes first: it holds the quick-or-guided choice, and quick setup skips the welcome.
 STAGES="setup-type welcome machine-check account vault proxy demo cli"
-# The three steps the user sees, each a run of stages: get ready, get the Proxy live, make the first call.
-STEPS="Get ready:setup-type welcome machine-check account|Get the Proxy live:vault proxy|Make your first call:demo cli"
+# The three steps the user sees, each a run of stages. Setup is done once the Proxy is live; step 3 verifies it.
+STEPS="Get ready:setup-type welcome machine-check account|Get the Proxy live:vault proxy|Verify:demo cli"
 STAGE=status
 
 # ---------- output ----------
@@ -39,6 +39,7 @@ js() { local s=${1//\\/\\\\}; s=${s//\"/\\\"}; s=${s//$'\n'/\\n}; s=${s//$'\t'/\
 emit() { # data-json [who say run]
   local data=${1:-}; [ -n "$data" ] || data='{}'
   printf '{"ok":true,"stage":%s,"data":%s' "$(js "$STAGE")" "$data"
+  [ -s "$STATE" ] && printf ',"line":%s' "$(js "$(progress_line)")"   # copy this as the message's first line
   [ $# -ge 2 ] && printf ',"next":{"who":%s,"say":%s,"run":%s}' "$(js "$2")" "$(js "${3:-}")" "$(js "${4:-}")"
   printf '}\n'
 }
@@ -52,7 +53,7 @@ stage_name() {
   case $1 in
     welcome) echo "How Passport works";; setup-type) echo "Choose your setup";; machine-check) echo "Check prerequisites";;
     account) echo "Sign in to the app";; vault) echo "Start the Secret Vault";; proxy) echo "Deploy the Proxy";;
-    demo) echo "Register the sample API";; cli) echo "Sign in and call it with a secret reference";;
+    demo) echo "Set up a test call";; cli) echo "Make the test call";;
     *) return 1;;
   esac
 }
@@ -216,36 +217,43 @@ active_grant() { # NS RG EP → grant id covering the Endpoint
 }
 
 # ---------- commands ----------
+# Sets PL_NEXT, PL_DONE (JSON list), PL_N and PL_TEXT: what's done (checked against Docker and the CLI),
+# the next stage, and the progress line, which counts the three steps, not the stages.
+progress_calc() {
+  local s bar='' part rest=$STEPS step_no=0 step_name='' steps=0 i=0
+  PL_NEXT='' PL_DONE='' PL_N=0
+  for s in $STAGES; do
+    if is_done "$s" && live_ok "$s"; then
+      PL_N=$((PL_N + 1)); PL_DONE="$PL_DONE${PL_DONE:+,}$(js "$s")"
+    elif [ -z "$PL_NEXT" ]; then PL_NEXT=$s; fi
+  done
+  while [ -n "$rest" ]; do
+    part=${rest%%|*}; [ "$part" = "$rest" ] && rest='' || rest=${rest#*|}
+    steps=$((steps + 1))
+    if [ -n "$PL_NEXT" ] && [ "$step_no" -eq 0 ]; then
+      case " ${part#*:} " in *" $PL_NEXT "*) step_no=$steps; step_name=${part%%:*};; esac
+    fi
+  done
+  while [ $i -lt "$steps" ]; do i=$((i + 1)); if [ -z "$PL_NEXT" ] || [ $i -lt "$step_no" ]; then bar="$bar#"; else bar="$bar-"; fi; done
+  if [ -n "$PL_NEXT" ]; then PL_TEXT="[$bar] Step $step_no of $steps, $step_name · next: $(stage_name "$PL_NEXT")"
+  else PL_TEXT="[$bar] Passport is set up and verified"; fi
+}
+progress_line() { progress_calc; printf '%s' "$PL_TEXT"; }
+
 cmd_status() {
-  local os line=false s next='' done_list='' n=0 bar=''
+  local os line=false
   [ "${1:-}" = --line ] && line=true
   os=$(uname -s)
   case $os in Darwin|Linux) ;; *) die 3 unsupported_os "Passport setup supports macOS and Linux. Windows isn't supported yet.";; esac
   need jq
   state_init
-  for s in $STAGES; do
-    if is_done "$s" && live_ok "$s"; then
-      n=$((n + 1)); done_list="$done_list${done_list:+,}$(js "$s")"
-    elif [ -z "$next" ]; then next=$s; fi
-  done
-  # The line counts the three steps, not the stages: the step the next stage is in, and that stage.
-  local line_text step_no=0 step_name='' steps=0 rest=$STEPS part
-  while [ -n "$rest" ]; do
-    part=${rest%%|*}; [ "$part" = "$rest" ] && rest='' || rest=${rest#*|}
-    steps=$((steps + 1))
-    if [ -n "$next" ] && [ "$step_no" -eq 0 ]; then
-      case " ${part#*:} " in *" $next "*) step_no=$steps; step_name=${part%%:*};; esac
-    fi
-  done
-  local i=0
-  while [ $i -lt "$steps" ]; do i=$((i + 1)); if [ -z "$next" ] || [ $i -lt "$step_no" ]; then bar="$bar#"; else bar="$bar-"; fi; done
-  if [ -n "$next" ]; then line_text="[$bar] Step $step_no of $steps, $step_name · next: $(stage_name "$next")"
-  else line_text="[$bar] Passport is set up"; fi
+  progress_calc
+  local line_text=$PL_TEXT next=$PL_NEXT done_list=$PL_DONE n=$PL_N
   if $line; then printf '%s\n' "$line_text"; return 0; fi
   # The optional extras after setup: where each stands, so a resumed session offers only what's left.
   local extras
   extras="{\"ownApi\":$([ -n "$(sget .own.grant)" ] && echo true || echo false),\"keySecured\":$([ "$(sget .handson.verified)" = true ] && echo true || echo false),\"keyRotated\":$([ "$(sget .handson.rotated)" = true ] && echo true || echo false),\"setupKeyInFile\":$([ -n "$(env_get "$ONB/api-key.env" PASSPORT_API_KEY)" ] && echo true || echo false)}"
-  emit "{\"os\":$(js "$os"),\"done\":[${done_list}],\"next\":$(js "$next"),\"resume\":$([ "$n" -gt 0 ] && echo true || echo false),\"line\":$(js "$line_text"),\"mode\":$(js "$(sget .mode)"),\"extras\":$extras,\"skillVersion\":$(js "${PASSPORT_SKILLS_VERSION:-}")}"
+  emit "{\"os\":$(js "$os"),\"done\":[${done_list}],\"next\":$(js "$next"),\"resume\":$([ "$n" -gt 0 ] && echo true || echo false),\"line\":$(js "$line_text"),\"mode\":$(js "$(sget .mode)"),\"extras\":$extras,\"skillVersion\":$(js "${PASSPORT_SKILLS_VERSION:-}"),\"docsUrl\":$(js "${PASSPORT_DOCS_URL:-}")}"
 }
 live_ok() { # stage — reality wins over state.json for the parts that can break
   case $1 in

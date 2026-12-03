@@ -94,7 +94,8 @@ paste raw JSON at the user. State lives in `~/.passport/onboarding/state.json`.
 
 ## Stages
 
-Start every stage message with the progress line (`status --line`). A
+Start every stage message with the progress line: the `line` field of the
+last script output, as printed (`status --line` if there is none). A
 message meant for between two script calls tends to end up only as thinking,
 which the user never sees, so run the step's script calls first and put what
 the user must read in the turn's last message. Where `stages.md` says *choices as a list*, end that message with a
@@ -111,8 +112,8 @@ The docs link (`PASSPORT_DOCS_URL`) appears once, in the welcome's first message
 | Sign in to the app | user, in the browser | `mark account` |
 | Start the Secret Vault | agent | `vault up` |
 | Deploy the Proxy | user saves the Proxy's lines (ID, token, team) from their terminal, agent starts it; the user sees it Healthy in the app | `proxy prepare`, `proxy start` |
-| Register the sample API | user saves a Passport API key; agent checks it and the Proxy, then creates the objects after the user OKs the plan | `key check`, `demo plan`, `demo apply` |
-| Sign in and call it with a secret reference | user, in their own tab: `passport login`, the `shellenv` line, the curl (quick setup: `passport login`, then your own call) | `cli check`, `call plan`, `call check` (quick: `call verify`) |
+| Set up a test call (Verify) | user saves a Passport API key; agent checks it and the Proxy, then creates the objects after the user OKs the plan | `key check`, `demo plan`, `demo apply` |
+| Make the test call (Verify) | user, in their own tab: `passport login`, the `shellenv` line, the curl (quick setup: `passport login`, then your own call) | `cli check`, `call plan`, `call check` (quick: `call verify`) |
 | Where to go from here (optional) | user picks: explore the app, secure the Passport API key, secure your own API, done | `status` (`data.extras`) |
 | Secure your Passport API key (optional) | agent, after the user OKs the plan | `handson plan`, `apply`, `verify` |
 | Secure your own API (optional) | user names the API and stores its key; agent makes the objects | `own plan`, `own apply`, `own check` |

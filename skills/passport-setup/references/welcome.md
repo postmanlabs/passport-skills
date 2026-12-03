@@ -2,8 +2,9 @@
 
 Three messages, each as written. Before the first, run nothing except
 `passport-onboard status`. Fill `<PASSPORT_DEMO_API_HOST>` and
-`<PASSPORT_DOCS_URL>` from `references/urls.env`, `<version>` from
-`status`'s `data.skillVersion`, and `<update command>` for the agent you run
+`<PASSPORT_DOCS_URL>` from `status`'s `data.docsUrl`, `<version>` from
+`status`'s `data.skillVersion` (both are in the first `status` output: fill
+them, never show the placeholder), and `<update command>` for the agent you run
 in:
 
 | Agent | Update command |
@@ -33,13 +34,11 @@ machine. The Proxy adds the real key on the way to the API.
 
 **How do you want to set it up?**
 
-1. **Quick setup.** I set up the Proxy, the Secret Vault and the Passport
-   CLI, then I make one call through the Proxy to prove it works. You do only
-   what needs you: you sign in, and you save the Proxy's settings and a
-   Passport API key from the Passport app.
-2. **Set up and learn how it works.** The same setup, step by step. I show
-   what each part does, and you make the call yourself.
-3. **A team (coming soon).** Hosted in the cloud and shared by the whole team.
+1. **Quick setup.** I set it up and check it works. You sign in and paste
+   what the app gives you.
+2. **Learn as you go.** The same setup, step by step, and you make the test
+   call yourself.
+3. **A team (coming soon).** Hosted in the cloud, shared by your team.
 
 To do it by hand instead: <PASSPORT_DOCS_URL>.
 
@@ -115,9 +114,9 @@ Three steps:
    Passport app.
 2. **Get the Proxy live**: I start the Secret Vault and the Proxy in Docker.
    You save the Proxy's ID from the app.
-3. **Make your first call**: you save a Passport API key so I can register
-   the sample API, then you sign in to the Passport CLI in your tab and run
-   the same call with a secret reference.
+3. **Verify**: Passport is set up once the Proxy is live. To check it, you
+   save a Passport API key so I can register a sample API, then you sign in
+   to the Passport CLI and run the same call with a secret reference.
 
 After that, everything is optional: explore the app, protect your Passport
 API key the same way, or secure one of your own APIs. You can stop after any step and
