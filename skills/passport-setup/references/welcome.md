@@ -35,7 +35,8 @@ machine. The Proxy adds the real key on the way to the API.
 
 1. **Quick setup.** I set up the Proxy, the Secret Vault and the Passport
    CLI, then I make one call through the Proxy to prove it works. You do only
-   what needs you: you sign in, and you save two values from the Passport app.
+   what needs you: you sign in, and you save the Proxy's settings and a
+   Passport API key from the Passport app.
 2. **Set up and learn how it works.** The same setup, step by step. I show
    what each part does, and you make the call yourself.
 3. **A team (coming soon).** Hosted in the cloud and shared by the whole team.

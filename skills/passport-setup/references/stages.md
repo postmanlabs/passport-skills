@@ -466,8 +466,10 @@ the user asks why or how, answer in one or two sentences, then go on.
 
 - **Check prerequisites**: start with **"Quick setup. By the end, the Proxy
   and a Secret Vault (HashiCorp) run in Docker on this machine, the Passport
-  CLI is signed in, and one call through the Proxy proves it works."** Then
-  the `doctor` table and the account question, as in the stage.
+  CLI is signed in, and one call through the Proxy proves it works. Open a
+  terminal tab and keep it open: you run a few commands in it, not in this
+  chat."** Then the `doctor` table and the account question, as in the
+  stage.
 - **Start the Secret Vault**: nothing of its own; go on to `proxy prepare`.
 - **Deploy the Proxy**: **"The Secret Vault (HashiCorp) is running, and the
   Proxy's keys and settings are ready in `~/.passport/onboarding/`."** Then
@@ -475,9 +477,13 @@ the user asks why or how, answer in one or two sentences, then go on.
   fallback); no list of files. When the Proxy starts with `cloudStatus`
   `"unchecked"`: the *Proxy live* banner, **"Your Proxy is running."**, and
   the API key (Register the sample API, item 1) in the same message. No
-  console, no app link. `team_unknown` and errors: as in the stage.
-- **Register the sample API**: when `key check` passes, run `demo apply`
-  straight away: the user's choice of quick setup is the OK for it. No plan
+  console, no app link. `team_unknown` (the app gave two lines): take the
+  API key first, as in the stage; when `proxy start` then comes back with
+  `cloudStatus` healthy, go straight to `demo apply` as below. Errors: as in
+  the stage.
+- **Register the sample API**: when `key check` passes, or `proxy start`
+  reported `cloudStatus` healthy, run `demo apply` straight away, never `demo
+  plan`: the user's choice of quick setup is the OK for it. No plan
   and no table. Say **"Your key works, and Passport Cloud reports your Proxy
   Healthy. I registered a sample API in your team, in the Namespace
   `passport-proxy-local-e2e`, with 7 days of access for you. Note: your
