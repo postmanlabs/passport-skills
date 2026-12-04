@@ -86,8 +86,8 @@ env_set() { # file key value — replaces the KEY= line, keeps comments and ever
 API_KEY_PASTE_CMD="(umask 077; printf 'Open $PASSPORT_APP_URL/me/api-keys, create an API key, copy it, and paste it here (it stays hidden): '; read -rs k; echo; [ -n \"\$k\" ] && printf 'PASSPORT_API_KEY=%s\\n' \"\$k\" > ~/.passport/onboarding/api-key.env && echo 'Saved to ~/.passport/onboarding/api-key.env.' || echo 'Nothing saved. Run this again.')"
 # The second writes the app's two lines to proxy-enrollment.env, as it can't edit proxy.env in
 # place with shell built-ins alone. proxy start moves them into proxy.env, then deletes it.
-# Two lines from an older app (ID, token) or three (and the team ID): the third read waits a second, then goes on.
-ENROLL_PASTE_CMD="(umask 077; printf 'Open $PASSPORT_APP_URL/access-proxies, create a Proxy Configuration, copy its lines with the copy button, and paste them here (they stay hidden): '; read -rs a; read -rs b; c=; read -rs -t 1 c; echo; printf '%s\\n%s\\n%s\\n' \"\$a\" \"\$b\" \"\$c\" > ~/.passport/onboarding/proxy-enrollment.env && echo 'Saved to ~/.passport/onboarding/proxy-enrollment.env. They move into proxy.env when the Proxy starts.')"
+# Three lines: ID, token, team ID. The third read has no timeout: a slow paste cut the team ID mid-line.
+ENROLL_PASTE_CMD="(umask 077; printf 'Open $PASSPORT_APP_URL/access-proxies, create a Proxy Configuration, copy its lines with the copy button, and paste them here (they stay hidden): '; read -rs a; read -rs b; c=; read -rs c; echo; printf '%s\\n%s\\n%s\\n' \"\$a\" \"\$b\" \"\$c\" > ~/.passport/onboarding/proxy-enrollment.env && echo 'Saved to ~/.passport/onboarding/proxy-enrollment.env. They move into proxy.env when the Proxy starts.')"
 # A secret straight into the Secret Vault (HashiCorp), through its container: no vault CLI needed on
 # the machine, no file. The root token goes by name (-e VAULT_TOKEN), so it stays out of docker's argv.
 store_cmd() { # path-under-secret/ prompt (no single quotes)
