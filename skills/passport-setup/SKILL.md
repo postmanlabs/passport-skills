@@ -8,7 +8,8 @@ description: >
   rotated without changing the secret reference. Use when the user
   says "set up passport", "setup passport", "run Passport locally", "install the Passport proxy",
   or wants to stop putting API keys in .env files and doesn't have Passport running yet. Also use
-  to resume or check an earlier Passport setup on this machine. Once Passport is set up, the
+  to resume or check an earlier Passport setup on this machine, or to find out why a request through
+  Passport failed or did something unexpected. Once Passport is set up, the
   passport-public-api skill registers APIs and credentials through the Passport public API.
 ---
 
@@ -19,6 +20,9 @@ start they pick quick setup (the setup, then your own call through the Proxy
 as proof) or learn as you go (from first introduction to a call they make
 themselves with a secret reference). `$SKILL_DIR` is this skill's
 folder; everything it needs is inside it.
+
+A request through Passport failed or did something unexpected: read
+`references/read-response.md` and follow it before you do anything else.
 
 Read `references/concepts.md` before the first stage. The stage-by-stage copy
 is in `references/stages.md`; follow it in order.

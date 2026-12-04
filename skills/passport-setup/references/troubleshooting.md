@@ -3,6 +3,8 @@
 Find the script's `error.code` in the first table; symptoms seen outside the
 script follow. Stop at a failure, show the user what happened and the fix, and
 don't retry silently. What has been tested is in `verification.md`.
+`passport-onboard doctor` checks this setup's tools; `passport doctor` is the
+CLI's own health check.
 
 ## Script error codes
 
@@ -47,18 +49,18 @@ don't retry silently. What has been tested is in `verification.md`.
 | `rotate_failed` | After rotating, the call with the secret reference still fails after the Proxy's 60 s secret cache | The new key may be wrong or revoked: rotate again with a fresh key. |
 | `grant_missing` | Approved, but the Access Grant isn't visible yet | Wait a minute; rerun `demo apply` (or `handson apply`). |
 | `no_pointer` | The client certificate has no secret reference for the Endpoint, even after `passport refresh`: no active Access Grant covers it yet | Check the Access Grant in the app (pending, expired, or on another Resource Group), then rerun. |
-| `demo_failed`, `handson_failed` | The call through the Proxy didn't pass | See **Calls through the Proxy**, using the HTTP status and proxy error in the hint. |
+| `demo_failed`, `handson_failed` | The call through the Proxy didn't pass | The hint shows only part of the response. Capture it in full as in `references/read-response.md`, then see **Calls through the Proxy**. |
 | `api_error` | The public API returned an unexpected status, or no reply at all (status `000`: network or VPN) | Show the status and its `code`; don't retry. |
 
 ## Calls through the Proxy
 
 | Symptom | Cause / fix |
 |---|---|
-| `502` with `x-passport-proxy-error: unsupported-vault-type` | The Vault Reference's vault type isn't one this Proxy reads. Use HashiCorp. |
-| `x-passport-proxy-error: missing-ref` or `unauthorized` | No Access Grant covers this `METHOD host/path`, or the certificate predates the grant: `passport refresh`. |
-| `x-passport-proxy-error: vault-error` | The Secret Vault (HashiCorp) is down or locked: `vault up`. |
-| Demo API answers 401 with `"key":"{{vau…"` | The secret reference arrived unchanged: the request skipped the Proxy (old terminal without `HTTPS_PROXY`, or a `NO_PROXY` host), or it carried a Vault Reference's ID or name instead of the secret reference from `passport whoami --json`. |
-| `not authorized for vault refs` though the grant exists | The Endpoint `host` was stored with a port. Recreate it with a bare host, then `passport refresh`. |
+| Any `X-Passport-` response header | Follow `references/read-response.md`. The rows below are fixes for this local setup only after that docs step. |
+| `x-passport-proxy-error: unsupported-vault-type` | The Vault Reference's vault type isn't one this Proxy reads. Use HashiCorp. |
+| `x-passport-proxy-error: vault-error` | The Secret Vault (HashiCorp) is down, sealed or unreachable: `vault up`, then the call again. |
+| Demo API answers 401 with `"key":"{{vau…"` | The secret reference arrived unchanged. Check the response as in `references/read-response.md`: if it lists the reference as passed through, the docs say why. With no `X-Passport-` header at all, the request skipped the Proxy: an old terminal without `HTTPS_PROXY`, or a `NO_PROXY` host. Otherwise the reference isn't the UUID from `passport whoami --json` (for example a Vault Reference's name, or a typo). |
+| The reference is passed through as not covered by its grant, though the grant exists | This setup's Proxy (v0.14.0) can't match an Endpoint `host` stored with a port. Recreate the Endpoint with a bare host, then `passport refresh`. |
 | `failed to decrypt vault reference: <uuid>` | The Reference was encrypted for another Proxy. Create it again now that yours is the team's Proxy. |
 | Secret value empty or not found | The Secret Vault path or key is wrong: path relative to `secret/`, value under the key `value`. `vault check <path>` reports both. |
 | Endpoint works but isn't in the app | It has no Resource Group. Attach one. |
@@ -77,12 +79,12 @@ it printed.
 
 | They saw | Cause / fix |
 |---|---|
-| `{"status":"rejected","key":"{{vau…"` | The call went straight to the API, past the Proxy: that tab has no `HTTPS_PROXY`. Run `eval "$(passport daemon shellenv)"` in it, then the call again. |
+| `{"status":"rejected","key":"{{vau…"` | Most often the call went straight to the API, past the Proxy: that tab has no `HTTPS_PROXY`. Run `eval "$(passport daemon shellenv)"` in it, then the call again. If `echo $HTTPS_PROXY` is set there, ask them to run the call again with `curl -v` and follow **Calls through the Proxy**. |
 | The same, from a `!` command in the agent's chat | The chat's shell forgets the `eval` line between commands. Give one command with both: `! eval "$(passport daemon shellenv)" && <data.after>`. Then say that it needs no `eval` later in a Claude started from a terminal that has Passport: on macOS, once the terminal app has restarted; on Linux, once the line is in `~/.bashrc` and the terminal is new. |
 | `Passport daemon is not running` from the `eval` line | `passport daemon start --skip-vpn-check` (Linux needs it after every reboot), then the `eval` line again. |
 | `cannot reach https://(unknown — run setup first)/knockknock` from `passport daemon start` | Not a setup problem: CLI 0.9.6's pre-start check calls the wrong address for a Proxy on this machine. Run `passport daemon start --skip-vpn-check`. |
 | `curl: (35)` or `curl: (60)`, a certificate or TLS error, such as `block type is not 01` | curl doesn't trust the Proxy's certificate for the API. Most often the machine already trusts another Passport Proxy's CA with the same name, and curl picks the wrong one. A Proxy this setup starts names its CA `passport-proxy-<Proxy ID>` (`PASSPORT_PROXY_CA_COMMON_NAME` in `proxy.env`); older Proxies, and ones set up on this machine before, all use `passport-proxy`. Fix for this call: add `--cacert ~/.passport/ca.pem` to the command. To fix it for good, remove the old Passport CAs from the system trust store. |
-| `curl: (56)` or `502` | The daemon reached the Proxy and failed. `call verify` tells whether the Proxy works; then **Calls through the Proxy**. |
+| `curl: (56)` or `502` | The daemon, the Proxy or the API failed the call. Ask them to run it again with `curl -v` and follow **Calls through the Proxy**. `call verify` tells whether the Proxy works. |
 | The right answer, but `call check` doesn't see it | The call went through another Proxy, such as one a team admin set up on this machine before. `passport whoami` names the Proxy the CLI uses. |
 
 ## Proxy image

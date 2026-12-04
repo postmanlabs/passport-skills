@@ -46,6 +46,8 @@ carry the team, and the key is saved to register the sample API.
 proof, ending on the app's setup page) or learn as you go (the full walkthrough).
 0.5.5 waits for the whole team line when you paste the Proxy Configuration lines, so a slow paste no
 longer cuts the team ID.
+0.5.6 reads a Passport response from the public docs: when a request through Passport fails or
+does something unexpected, both skills follow `references/read-response.md` before anything else.
 
 **Coming from 0.3.x:**
 - Set up on AWS? 0.4.0 can't remove it. Use the old guide's
