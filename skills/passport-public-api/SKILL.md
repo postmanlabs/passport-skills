@@ -7,7 +7,8 @@ description: >
   code that will need one later, this is the first option, not the fallback. Also use to create a
   Namespace, Resource Group or Endpoint, create a Vault Reference, bind a credential, request or
   approve access, when the user would rather not paste a key into the chat, or when a task needs a
-  credential the agent does not have. Returns a secret reference the local Passport Proxy resolves at
+  credential the agent does not have. Also use to find out why a request through Passport failed or
+  did something unexpected. Returns a secret reference the local Passport Proxy resolves at
   request time, never the secret value. If Passport isn't set up on this machine yet, use the
   passport-setup skill first.
 ---
@@ -17,6 +18,9 @@ description: >
 Read `references/concepts.md` first: the glossary and the rules below depend
 on it. URLs come from `references/urls.env` (`PASSPORT_API_URL`,
 `PASSPORT_APP_URL`); never hardcode a host.
+
+A request through Passport failed or did something unexpected: read
+`references/read-response.md` and follow it before you do anything else.
 
 ## The one thing to get right
 
@@ -57,14 +61,15 @@ passport request -X POST -H "Authorization: Bearer {{vault:$REF}}" \
   -H 'Content-Type: application/json' -d '{"name":"weather-app"}' \
   -- "$PASSPORT_API_URL/public/v1/namespaces"
 ```
-
-- `REF` empty, or a `401` / `x-passport-proxy-error: unauthorized`: run
-  `passport refresh`, read `REF` again, retry once. Still failing: no Access
-  Grant covers that Endpoint. "Secure your Passport API key" isn't done (offer
-  the passport-setup skill's step), or the grant on `passport-api` expired (7, 30 or 90
-  days) and the user requests access again in the app; it can't be renewed
-  through the API it guards. Never ask for the key itself, and never fall back
-  to a raw key in an env variable or file.
+- `REF` empty: the current certificate has no secret reference for that
+  Endpoint. If an Admin approved access since the last refresh, run
+  `passport refresh`, read `REF` again and retry once; otherwise see "Which
+  role do you hold?". Still empty: no Access Grant covers that Endpoint,
+  "Secure your Passport API key" isn't done (offer the passport-setup skill's
+  step), or the grant on `passport-api` expired (7, 30 or 90 days; the user
+  requests access again in the app, since the API it guards can't renew it).
+  Never ask the user for the key itself, and never fall back to a raw key in an
+  env variable or file.
 
 ## Which role do you hold?
 
@@ -146,11 +151,6 @@ think the task needs: that would be an agent granting itself a credential.
 - **Node's built-in `fetch`** ignores `HTTPS_PROXY` without `--use-env-proxy`
   or `NODE_USE_ENV_PROXY=1`. Guard for it in code you write.
 - **Keep the token a plain string**; don't URL-encode it.
-
-A `502` with `x-passport-proxy-error` is the Proxy refusing, not the upstream:
-read it and `x-passport-proxy-refs` first. A `401` from the upstream: work
-through `references/concepts.md`, "Errors that look like auth problems", and
-report which causes you ruled out. Never start trying credentials directly.
 
 ## Detail
 

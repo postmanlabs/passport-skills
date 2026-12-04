@@ -287,8 +287,8 @@ started with `cloudStatus` healthy): then go straight to item 3.
      `passport-local`. Your call is under *Activity*; its *Resolved refs* is
      your secret reference."** Then **Where to go from here**, in the same message.
    - `seen: false`: relay `next.say`. If they saw `"status":"rejected"` with
-     `"key":"{{vau…"`, the call went straight to the API: the `eval` line
-     wasn't run in that tab. If they ran it with `!` in this chat:
+     `"key":"{{vau…"`, most often the call went straight to the API: the
+     `eval` line wasn't run in that tab. If they ran it with `!` in this chat:
      `troubleshooting.md`, "The user's call".
    - Still failing: `passport-onboard call verify` makes the same call
      through the Proxy from here. If it passes, the Proxy works and the
