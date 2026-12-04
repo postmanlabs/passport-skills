@@ -44,6 +44,8 @@ everything after them optional.
 carry the team, and the key is saved to register the sample API.
 0.5.4 asks at the start: quick setup (the setup, then the agent's own call through the Proxy as
 proof, ending on the app's setup page) or learn as you go (the full walkthrough).
+0.5.5 waits for the whole team line when you paste the Proxy Configuration lines, so a slow paste no
+longer cuts the team ID.
 
 **Coming from 0.3.x:**
 - Set up on AWS? 0.4.0 can't remove it. Use the old guide's
