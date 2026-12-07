@@ -110,8 +110,19 @@ start without either. Never regenerate `ref.pem`.
 - **`passport request`** carries your certificate and renews it inline; prefer
   it for anything the agent sends:
   `passport request -X POST -H 'Authorization: Bearer {{vault:<id>}}' -d '{…}' -- https://api.example.com/x`.
-  Put `--` before the URL: `-H` takes every value up to the next option, so a
-  URL right after a header would be read as another header.
+  Give every header its own `-H`: a quoted value without `-H` in front isn't
+  sent as a header, and the CLI may not say so.
+- **Check before you send.** Before the first `POST`, `PUT`, `PATCH` or
+  `DELETE` with a new secret reference or grant, or to find out why a
+  reference wasn't filled in without calling the API again, run
+  `passport doctor request --dry-run` with the same `-X`, `-H`, `-d` and
+  URL. The Proxy runs its checks and fetches the secrets, then stops before
+  the API; the **Doctor command** docs explain the result.
+  `Dry run  not supported, the request was sent` means the call already
+  reached the API: check what it changed before anything else. Never treat
+  a dry-run as safe on a Proxy you haven't seen honour one, and use this
+  command rather than adding the dry-run header to `passport request`
+  yourself.
 - **Other tools** go through the CLI's daemon (`HTTPS_PROXY=http://127.0.0.1:10144`),
   which `passport login` sets up (unverified; see `verification.md`). A
   shell started before that doesn't see the variables; open a new one.

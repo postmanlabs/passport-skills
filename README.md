@@ -48,6 +48,8 @@ proof, ending on the app's setup page) or learn as you go (the full walkthrough)
 longer cuts the team ID.
 0.5.6 reads a Passport response from the public docs: when a request through Passport fails or
 does something unexpected, both skills follow `references/read-response.md` before anything else.
+0.5.7 checks a request with `passport doctor request --dry-run` before a first write with a new
+secret reference, and gives every header its own `-H`.
 
 **Coming from 0.3.x:**
 - Set up on AWS? 0.4.0 can't remove it. Use the old guide's

@@ -61,6 +61,7 @@ CLI's own health check.
 | `x-passport-proxy-error: vault-error` | The Secret Vault (HashiCorp) is down, sealed or unreachable: `vault up`, then the call again. |
 | Demo API answers 401 with `"key":"{{vau…"` | The secret reference arrived unchanged. Check the response as in `references/read-response.md`: if it lists the reference as passed through, the docs say why. With no `X-Passport-` header at all, the request skipped the Proxy: an old terminal without `HTTPS_PROXY`, or a `NO_PROXY` host. Otherwise the reference isn't the UUID from `passport whoami --json` (for example a Vault Reference's name, or a typo). |
 | The reference is passed through as not covered by its grant, though the grant exists | This setup's Proxy (v0.14.0) can't match an Endpoint `host` stored with a port. Recreate the Endpoint with a bare host, then `passport refresh`. |
+| `Dry run  not supported, the request was sent` | The Proxy is too old for dry-run, so the request reached the API. Check whether it changed anything there and tell the user; don't use `--dry-run` with this Proxy again. |
 | `failed to decrypt vault reference: <uuid>` | The Reference was encrypted for another Proxy. Create it again now that yours is the team's Proxy. |
 | Secret value empty or not found | The Secret Vault path or key is wrong: path relative to `secret/`, value under the key `value`. `vault check <path>` reports both. |
 | Endpoint works but isn't in the app | It has no Resource Group. Attach one. |
