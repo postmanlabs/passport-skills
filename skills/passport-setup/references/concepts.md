@@ -104,6 +104,13 @@ required, and the Proxy refuses to start without either. Never regenerate
 - The Proxy uses the root token (`VAULT_TOKEN` in `~/.passport/proxy/proxy.env`;
   the token itself in `~/.passport/proxy/vault/root-token`). In production, the
   Proxy gets its own read-only token and people sign in as themselves.
+- To see or add secrets by hand: the Secret Vault's own UI at
+  `http://127.0.0.1:8200/ui` (loopback only), *Token* sign-in with the token
+  from `~/.passport/proxy/vault/root-token`. On macOS,
+  `pbcopy < ~/.passport/proxy/vault/root-token` copies it without showing
+  it. Never print the token or read it into chat. An older CLI publishes
+  no port 8200; the passport-setup skill's troubleshooting (*The Secret
+  Vault UI*) has a workaround.
 - `VAULT_ADDR` and `VAULT_TOKEN` are HashiCorp's own variable names, not
   `PASSPORT_PROXY_`-prefixed.
 

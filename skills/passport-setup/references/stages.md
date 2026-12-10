@@ -196,7 +196,11 @@ When an option is done, end that message with the list again.
    | Access Grant | **"Your permission to call it, for 7 days. It gives you your secret reference, `{{vault:…}}`: what goes in your call where the key would be."** |
 
    Under it: **"The Proxy's files are in `~/.passport/proxy/`: its settings,
-   its two private keys and the Secret Vault's keys. You never edit them."**
+   its two private keys and the Secret Vault's keys. You never edit them.
+   To see the demo key in the Secret Vault, open http://127.0.0.1:8200/ui
+   and sign in with *Token*: on a Mac, `pbcopy <
+   ~/.passport/proxy/vault/root-token` copies it."** Never print the token
+   or read it yourself.
 4. Then the call, run by the user, in the same message. Run
    `passport-onboard call plan` first. Say: **"Try it yourself. In your
    terminal, first run this, so that tab uses Passport:**
@@ -250,7 +254,9 @@ Grant.
    ```
 
    **Nothing appears while you paste. Press Enter and wait for `Saved to the
-   Secret Vault (HashiCorp)`."** Never run it yourself.
+   Secret Vault (HashiCorp)`. You can see it afterwards at
+   http://127.0.0.1:8200/ui (sign in with *Token*, from
+   `~/.passport/proxy/vault/root-token`)."** Never run it yourself.
 5. When they say done: `passport-onboard own apply`. `saved: false`: the key
    isn't there yet; give `data.saveCmd` again. Otherwise show one row per
    object (name, created or already there; no IDs). If the Access Request

@@ -3,6 +3,16 @@
 The single record of what was run, where and when. Static reading of source is
 marked as such; it isn't a test.
 
+## 0.6.2, Secret Vault UI (2026-12-10): not run
+
+Copy only, from reading: CLI PR #357 (`passport proxy up` publishes the
+Secret Vault on 127.0.0.1:8200 and stops on `proxy.port-busy`), console PR
+#506 (store-secret reads `~/.passport/proxy/vault/root-token`), and proxy
+PR #239 (a grant host with a port matches, from Proxy v0.19.0). The UI, the
+`passport-vault-ui` forwarder and the port-busy stop were not run through
+the skill: no real `passport proxy up` on the developer's Mac. CI lint and
+the smoke test ran.
+
 ## 0.6.0, login-first (2026-12-10, macOS): not run end to end
 
 **Simplified flow (same day).** Setup is now three steps with no
