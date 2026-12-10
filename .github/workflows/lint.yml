@@ -10,7 +10,6 @@ jobs:
       - name: shellcheck
         run: |
           shellcheck --severity=warning -s bash "$SKILL"/scripts/passport-onboard tools/*.sh
-          shellcheck --severity=warning -s sh "$SKILL"/templates/vault-start.sh
       - name: Shared files are copied into every skill
         run: tools/sync-shared.sh --check
       - name: Scripts never touch the CLI's passportrc (it holds live tokens)
@@ -26,7 +25,6 @@ jobs:
           [ "$("$S" status --line)" = "[---] Step 1 of 3, Get ready · next: How Passport works" ]
           "$S" mode quick | jq -e '.data.mode == "quick"'
           "$S" status | jq -e '.data.mode == "quick" and .data.next == "machine-check"'
-          "$S" demo plan | jq -e '.data.objects | length == 5'
           "$S" handson plan | jq -e '.data.objects[3].path == "/public/v1/*"'
           "$S" own plan --name stripe --host api.stripe.com --method get --path '/v1/*' --header Authorization --scheme Bearer \
             | jq -e '.data.objects[3].method == "GET" and (.data.saveCmd | contains("docker exec -i -e VAULT_TOKEN"))'
@@ -35,8 +33,20 @@ jobs:
           "$S" own plan --name passport-proxy-local-e2e --host a --path /x --header h >/dev/null; [ $? -eq 1 ] || exit 1
           "$S" mark nope >/dev/null; [ $? -eq 1 ] || exit 1
           "$S" mode fast >/dev/null; [ $? -eq 1 ] || exit 1
-          "$S" proxy prepare >/dev/null; [ $? -eq 3 ] || exit 1
-          "$S" key check >/dev/null; [ $? -eq 3 ] || exit 1
+          "$S" proxy prepare >/dev/null; [ $? -eq 1 ] || exit 1   # gone: passport login runs the Proxy now
+          "$S" key check > key.json; [ $? -eq 2 ] || exit 1
+          jq -e '.data.saved == false and (.data.saveKeyCmd | contains("api-key.env"))' key.json || exit 1
+          "$S" legacy remove | jq -e '.data.removed == []' || exit 1
+          if ! command -v passport >/dev/null; then
+            "$S" login check >/dev/null; [ $? -eq 3 ] || exit 1
+            "$S" call verify >/dev/null; [ $? -eq 3 ] || exit 1
+          fi
+          set -e
+          # A state file from 0.5: its proxy and cli stages count as login and verify.
+          jq '.done = ["setup-type","welcome","machine-check","account","vault","proxy","demo","cli"]' \
+            "$PASSPORT_ONBOARD_HOME/state.json" > s.json && mv s.json "$PASSPORT_ONBOARD_HOME/state.json"
+          "$S" status >/dev/null
+          jq -e '.done | index("login") and index("verify")' "$PASSPORT_ONBOARD_HOME/state.json"
       - name: JSON validity
         run: |
           jq empty .claude-plugin/plugin.json .claude-plugin/marketplace.json \

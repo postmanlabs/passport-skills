@@ -29,13 +29,13 @@ It's *choices as a list*, never the menu tool, so the user sees all of it.
 *passport-setup <version>. To update: <update command>.*
 
 Passport lets you and your AI agents call APIs without the real key in your
-hands. A Passport Proxy and a Secret Vault (HashiCorp) run in Docker on this
+hands. You install the Passport CLI and run `passport login`: it signs you in
+and starts a Passport Proxy and a Secret Vault (HashiCorp) in Docker on this
 machine. The Proxy adds the real key on the way to the API.
 
 **How do you want to set it up?**
 
-1. **Quick setup.** I set it up and check it works. You sign in and paste
-   what the app gives you.
+1. **Quick setup.** You install the CLI and sign in; I check it works.
 2. **Learn as you go.** The same setup, step by step, and you make the test
    call yourself.
 3. **A team (coming soon).** Hosted in the cloud, shared by your team.
@@ -110,14 +110,14 @@ runs in your own cluster.
 
 Three steps:
 
-1. **Get ready**: check the tools this setup needs, and sign in to the
-   Passport app.
-2. **Get the Proxy live**: I start the Secret Vault and the Proxy in Docker.
-   You save the Proxy's ID from the app.
-3. **Verify**: Passport is set up once the Proxy is live. To check it, you
-   save a Passport API key so I can register a sample API, then you sign in
-   to the Passport CLI and run the same call with a secret reference.
+1. **Get ready**: check the tools this setup needs, including the Passport
+   CLI.
+2. **Sign in**: you run `passport login`. It signs you in, sets up this
+   machine, and starts the Proxy and the Secret Vault in Docker.
+3. **Verify**: Passport is set up once the Proxy is live. To check it, I run
+   `passport proxy test`, which registers a demo API, then you run the same
+   call with a secret reference.
 
-After that, everything is optional: explore the app, protect your Passport
-API key the same way, or secure one of your own APIs. You can stop after any step and
+After that, everything is optional: explore the app, secure one of your own
+APIs, or let your agent call the Passport API. You can stop after any step and
 pick up later by saying "set up passport" again.

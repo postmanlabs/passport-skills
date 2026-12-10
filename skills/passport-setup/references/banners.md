@@ -4,7 +4,7 @@ Show one in a `text` code block, as written, at the top of the message for
 its milestone. Never anywhere else, and never twice for the same milestone in
 one session.
 
-## Proxy live (the Proxy is up, `proxy start`: Deploy the Proxy item 3)
+## Proxy live (`login check` finds the CLI's Proxy running: Sign in, item 3)
 
 ```text
 ████  ████   ███  █   █ █   █    █     ███ █   █ █████

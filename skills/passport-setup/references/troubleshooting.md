@@ -1,56 +1,82 @@
 # Troubleshooting
 
-Find the script's `error.code` in the first table; symptoms seen outside the
-script follow. Stop at a failure, show the user what happened and the fix, and
-don't retry silently. What has been tested is in `verification.md`.
+Find the script's `error.code` in the first table; what the Passport CLI
+prints follows. Stop at a failure, show the user what happened and the fix,
+and don't retry silently. What has been tested is in `verification.md`.
 `passport-onboard doctor` checks this setup's tools; `passport doctor` is the
 CLI's own health check.
+
+The CLI's own messages name their fix (a numbered *To fix* list). Relay that
+list; the tables here only add what the CLI can't know.
 
 ## Script error codes
 
 | `error.code` | What it means | Fix |
 |---|---|---|
-| `unsupported_os` | Not macOS or Linux | Stop. Windows isn't supported yet. |
-| `missing_tool` | A tool the step needs is absent | Run `doctor`; stage 3. |
-| `name_taken` | A container named `passport-vault` or `passport-proxy` exists but this skill didn't make it | Never touch it. The user renames or removes it. |
-| `docker_network`, `docker_volume`, `vault_start`, `vault_not_ready` | Docker couldn't start the Secret Vault (HashiCorp) | Check Docker is running; `docker logs passport-vault`. |
-| `vault_init`, `vault_unseal`, `vault_kv`, `vault_seed` | The Secret Vault (HashiCorp) started but a setup command failed | `docker logs passport-vault`; rerun `vault up` (it's safe to repeat). |
-| `vault_key_missing` | The Secret Vault (HashiCorp) is locked and its unseal key is gone | See **Secret Vault (HashiCorp) data lost**. |
-| `vault_down`, `vault_first` | A later step needs the Secret Vault (HashiCorp) running | `vault up`. |
-| `keygen` | openssl couldn't create the Proxy's keys | Check `openssl version`; rerun `proxy prepare`. |
-| `prepare_first` | `api-key.env` and `proxy.env` don't exist yet | `proxy prepare`. |
-| `key_empty` | `PASSPORT_API_KEY` in `api-key.env` is blank: the user pressed Enter before pasting, or the clipboard was empty | The user copies the key again and reruns the command in `error.hint`. |
+| `unsupported_os` | Not macOS or Linux | Stop. Windows isn't supported by this skill yet; the user can still run `passport login` there. |
+| `missing_tool` | A tool the step needs is absent | Run `doctor`. |
+| `no_local_proxy` | `call verify`: no Proxy runs on this machine | If the team's Proxy runs elsewhere, Passport works through it: skip the test. To run one here, the user runs `passport proxy up`. |
+| `proxy_test_failed` | `passport proxy test` failed | Read `error.logs`: the CLI's `✕` line says what failed, and its *To fix* list what to do. See **passport proxy test** below. |
+| `refresh_failed`, `cli_signed_out` | The CLI's sign-in lapsed (`WORKOS_REAUTH_REQUIRED`) | The user runs `passport login`, then rerun the step. |
+| `verify_first`, `plan_first`, `apply_first`, `secure_first`, `rotate_first` | A step ran out of order | Run the step the hint names. |
 | `key_not_a_key` | The saved key has spaces or shell characters: the clipboard held something else, often the save command itself | The user copies the key again and reruns the command in `error.hint`. |
 | `key_rejected` | Passport Cloud refused the API key (401/403) | The user creates a new key at `<app>/me/api-keys` and saves it with the command in `error.hint`. |
-| `not_admin` | The key belongs to a team member | The user creates the key as a team admin, or signs up fresh with a new team. |
-| `other_proxy_configuration` | The team already has a Proxy Configuration that isn't the one in `proxy.env` | The user deletes it in the app. The skill never deletes it. |
-| `team_unknown` | `PASSPORT_PROXY_ALLOWED_TEAM_IDS` is blank: the user missed the team line, or the app gave two lines | Take the API key first, with the Proxy stage's opening for it (stages.md, Deploy the Proxy, item 3), then `proxy start` again: it checks the key and reads the team from it. Don't ask for the line again. |
-| `team_mismatch` | The API key is for another team than the Proxy's lines | The user creates the key in the team they signed up with and saves it again; `key check`. |
-| `proxy_not_ready` | The Proxy runs but didn't finish starting in 60 s | Read `error.logs`; say in one or two lines what it says is wrong. |
-| `proxy_id_empty`, `proxy_token_empty` | `PASSPORT_PROXY_ID` or `PASSPORT_PROXY_TOKEN` in `proxy.env` is blank | The user copies both lines from the Proxy Configuration in the app and runs the save command from the Proxy stage (step 4). If they ran it already, look for `enrollment_paste_bad` first. |
-| `enrollment_paste_bad` | The save command ran, but the paste didn't hold both `PASSPORT_PROXY_ID=…` and `PASSPORT_PROXY_TOKEN=…` (one line only, or something else on the clipboard). The script deleted it | The user copies both lines again with the copy button and reruns the command in `error.hint`. |
-| `image_pull` | The Proxy image couldn't be downloaded | See **Proxy image**. |
-| `proxy_run` | `docker run` failed for the Proxy | Ports 8443/8081 (and 443/80 with the `.localhost` names) must be free: `doctor`. |
-| `proxy_crashed` | The Proxy exited or keeps restarting; the script stopped it | Read `error.logs`: the Proxy names the setting or key at fault. Fix it, then rerun `proxy start`. Keys that don't match what Passport Cloud holds: **Proxy keys lost**. |
-| `proxy_env_duplicate` | `proxy.env` has `PASSPORT_PROXY_ID` or `PASSPORT_PROXY_TOKEN` twice: the user edited it by hand and pasted the app's lines next to the empty ones, not over them | The user deletes the empty line of each pair and saves. |
-| `proxy_not_found` | No Proxy Configuration in the team has the `PASSPORT_PROXY_ID` in `proxy.env` | The user copies both lines again from the app and saves them with the command in `error.hint`. |
-| `proxy_setup_expired` | The enrollment token expired or was revoked before the Proxy registered | The user makes a new token on the Proxy Configuration page (`<app>/access-proxies`) and saves it with the command in `error.hint`; rerun `proxy start`. |
-| `proxy_disabled` | The Proxy Configuration is disabled in the app | The user enables it, then rerun `proxy start`. |
-| `proxy_not_healthy` | After 90 s Passport Cloud still reports `not_connected` (never registered) or `unreachable` (no heartbeat for 3 minutes); the Proxy keeps retrying | Read `error.logs` for the reason (token refused, wrong Proxy ID, clock, network). Fix it, then rerun `proxy start`. |
-| `refresh_failed` | `passport refresh` failed | `passport login` again. |
-| `cli_signed_out` | The CLI's sign-in expired mid-call (`WORKOS_REAUTH_REQUIRED`) | `passport login`, then rerun the step. |
-| `demo_first`, `verify_first`, `plan_first`, `apply_first`, `secure_first`, `rotate_first` | A step ran out of order | Run the step the hint names. |
+| `not_admin` | The key belongs to a team member | The user creates the key as a team admin. |
+| `team_mismatch` | The API key is for another team than the one `passport login` signed in to | The user creates the key in that team and saves it again; `key check`. |
+| `vault_down` | The Secret Vault (HashiCorp) isn't running, or it is locked after a restart | The user runs `passport proxy up`: it starts and unlocks it and changes nothing else. |
 | `bad_input` | `own plan` or `vault store-cmd` got a value it can't use | Fix the value the hint names and run it again. |
 | `call_failed` | The user's call reached the Proxy, but the API didn't accept it (the demo API: anything but 200; their own API: 4xx/5xx) | See **The user's call**. For their own API, a 401/403 means the stored key is wrong or the header needs a scheme: `own plan … --scheme Bearer`, then `own apply`. |
-| `key_not_in_file` | Securing the key: it's in neither `api-key.env` nor the Secret Vault (HashiCorp) | The user creates a key and saves it with the command in `error.hint`; rerun `handson apply`. |
-| `vault_write` | Writing the key into the Secret Vault (HashiCorp) failed | `vault up`, then rerun the step. |
+| `key_not_in_file` | The Passport API for agents: the key is in neither `api-key.env` nor the Secret Vault (HashiCorp) | The user creates a key and saves it with the command in `error.hint`; rerun `handson apply`. |
+| `vault_write` | Writing the key into the Secret Vault (HashiCorp) failed | As `vault_down`, then rerun the step. |
 | `same_key` | Rotating: the key the user stored is the one the Secret Vault already had | The user creates a new key in the app and runs the command in the hint again. |
-| `saved: false` (`own apply`, `handson rotate check`) | The user's store command hasn't written the key to the Secret Vault yet: not run, nothing pasted, or the Secret Vault was stopped | Give `data.saveCmd` again; `Nothing saved.` means the paste was empty. |
+| `saved: false` (`key check`, `own apply`, `handson rotate check`) | The user's save command hasn't written the key yet: not run, nothing pasted, or the Secret Vault was stopped | Give `data.saveKeyCmd` or `data.saveCmd` again; `Nothing saved.` means the paste was empty. |
 | `rotate_failed` | After rotating, the call with the secret reference still fails after the Proxy's 60 s secret cache | The new key may be wrong or revoked: rotate again with a fresh key. |
-| `grant_missing` | Approved, but the Access Grant isn't visible yet | Wait a minute; rerun `demo apply` (or `handson apply`). |
+| `grant_missing` | Approved, but the Access Grant isn't visible yet | Wait a minute; rerun `own apply` (or `handson apply`). |
 | `no_pointer` | The client certificate has no secret reference for the Endpoint, even after `passport refresh`: no active Access Grant covers it yet | Check the Access Grant in the app (pending, expired, or on another Resource Group), then rerun. |
 | `demo_failed`, `handson_failed` | The call through the Proxy didn't pass | The hint shows only part of the response. Capture it in full as in `references/read-response.md`, then see **Calls through the Proxy**. |
+| `not_ours`, `docker_rm` | `legacy remove`: a container has another label, or Docker refused | Never touch a container this skill didn't make. The user removes it. |
 | `api_error` | The public API returned an unexpected status, or no reply at all (status `000`: network or VPN) | Show the status and its `code`; don't retry. |
+
+## passport login
+
+The user runs it in their own terminal; ask what it printed.
+
+| It printed | Cause / fix |
+|---|---|
+| `Start a Proxy on this machine now? (Y/n)` | The team has no Proxy. The user answers **Y**; login starts one (`passport proxy up`) and finishes setup. |
+| No question, and `passport proxy up` under *To fix* | No terminal to ask on (run with `!` in the chat, or piped), no `docker` on PATH, or the user answered `n`. The user runs `passport proxy up` in their own terminal, then `passport login`. |
+| `has no Proxy yet` and *Send an admin* | The user is a member. An admin of the team starts a Proxy; then the user runs `passport login` again. |
+| `your account isn't in a Passport organization` | A new account with no team. The user creates one at `doctor`'s `data.links.signup`, or accepts an invitation, then runs `passport login` again. |
+| `isn't ready`, `Not connected` or `setup expired` | The team's Proxy runs elsewhere and isn't Healthy. An admin fixes it at `<app>/access-proxies`; or, as an admin, the user runs `passport proxy up` to run it on this machine. |
+| `Login succeeded, but Passport credentials were not refreshed` | Setup failed after sign-in. The user runs `passport login` again; `passport doctor` says why. |
+| `Default authentication details already exist: Override it / Store as an alias / Abort` | `passport login` run again on a machine already signed in. The same account: **Override it**. |
+| `Use Passport from your coding agent: install the skill…` | The CLI's hint for this skill. The user already has it: carry on. |
+
+## passport proxy up
+
+The CLI checks everything before it creates anything, and a second run
+changes nothing. Its finding names the fix; these need more.
+
+| Finding | Cause / fix |
+|---|---|
+| `passport-proxy` (or `passport-vault`) exists and isn't ours | An older setup of this skill: **Coming back to an older setup**. Any other container: the user renames or removes it. It names one container at a time. |
+| `your team already has a Proxy` | The team's default Proxy runs elsewhere; Passport works through it. To move it here, an admin deletes it at `<app>/access-proxies` first. |
+| Proxies but no default | The user makes one the default at `<app>/access-proxies`. |
+| `has already started elsewhere` | That Proxy Configuration is in use on another machine. Pick another, or delete it in the app. |
+| `Docker` not running / no Compose v2 | The user starts Docker Desktop, OrbStack or Colima, or installs Compose v2. |
+| A port in use | Something else listens on 127.0.0.1:8443 or 8081. The user stops it. |
+| `Secret Vault` failed | `passport proxy logs` shows why. |
+| `not Healthy after 120s` | The finding quotes the Proxy's log lines: say in one line what they say is wrong. |
+
+## passport proxy test
+
+| `✕` line | Cause / fix |
+|---|---|
+| `Passport daemon not running` | Linux: the user runs `passport daemon start` (after every reboot), then the test again. macOS: `passport login` again. If `daemon start` says it `cannot reach` the management host, add `--skip-vpn-check`. |
+| `Client certificate couldn't get a new one` | `passport login` again. |
+| `Proxy isn't Healthy` | `passport proxy status`, then `passport proxy up`. |
+| `Proxy round trip …` | The daemon, the Proxy or the demo API failed the call. `passport proxy logs` and **Calls through the Proxy**. |
+| Passport on this machine sends calls to another Proxy | The test points this machine at the local Proxy itself; on Linux, it then asks for `passport daemon restart`. |
 
 ## Calls through the Proxy
 
@@ -58,9 +84,9 @@ CLI's own health check.
 |---|---|
 | Any `X-Passport-` response header | Follow `references/read-response.md`. The rows below are fixes for this local setup only after that docs step. |
 | `x-passport-proxy-error: unsupported-vault-type` | The Vault Reference's vault type isn't one this Proxy reads. Use HashiCorp. |
-| `x-passport-proxy-error: vault-error` | The Secret Vault (HashiCorp) is down, sealed or unreachable: `vault up`, then the call again. |
+| `x-passport-proxy-error: vault-error` | The Secret Vault (HashiCorp) is down, sealed or unreachable: the user runs `passport proxy up`, then the call again. |
 | Demo API answers 401 with `"key":"{{vau…"` | The secret reference arrived unchanged. Check the response as in `references/read-response.md`: if it lists the reference as passed through, the docs say why. With no `X-Passport-` header at all, the request skipped the Proxy: an old terminal without `HTTPS_PROXY`, or a `NO_PROXY` host. Otherwise the reference isn't the UUID from `passport whoami --json` (for example a Vault Reference's name, or a typo). |
-| The reference is passed through as not covered by its grant, though the grant exists | This setup's Proxy (v0.14.0) can't match an Endpoint `host` stored with a port. Recreate the Endpoint with a bare host, then `passport refresh`. |
+| The reference is passed through as not covered by its grant, though the grant exists | The local Proxy (v0.14.0, pinned by the CLI) can't match an Endpoint `host` stored with a port. Recreate the Endpoint with a bare host, then `passport refresh`. |
 | `failed to decrypt vault reference: <uuid>` | The Reference was encrypted for another Proxy. Create it again now that yours is the team's Proxy. |
 | Secret value empty or not found | The Secret Vault path or key is wrong: path relative to `secret/`, value under the key `value`. `vault check <path>` reports both. |
 | Endpoint works but isn't in the app | It has no Resource Group. Attach one. |
@@ -81,47 +107,41 @@ it printed.
 |---|---|
 | `{"status":"rejected","key":"{{vau…"` | Most often the call went straight to the API, past the Proxy: that tab has no `HTTPS_PROXY`. Run `eval "$(passport daemon shellenv)"` in it, then the call again. If `echo $HTTPS_PROXY` is set there, ask them to run the call again with `curl -v` and follow **Calls through the Proxy**. |
 | The same, from a `!` command in the agent's chat | The chat's shell forgets the `eval` line between commands. Give one command with both: `! eval "$(passport daemon shellenv)" && <data.after>`. Then say that it needs no `eval` later in a Claude started from a terminal that has Passport: on macOS, once the terminal app has restarted; on Linux, once the line is in `~/.bashrc` and the terminal is new. |
-| `Passport daemon is not running` from the `eval` line | `passport daemon start --skip-vpn-check` (Linux needs it after every reboot), then the `eval` line again. |
-| `cannot reach https://(unknown — run setup first)/knockknock` from `passport daemon start` | Not a setup problem: CLI 0.9.6's pre-start check calls the wrong address for a Proxy on this machine. Run `passport daemon start --skip-vpn-check`. |
-| `curl: (35)` or `curl: (60)`, a certificate or TLS error, such as `block type is not 01` | curl doesn't trust the Proxy's certificate for the API. Most often the machine already trusts another Passport Proxy's CA with the same name, and curl picks the wrong one. A Proxy this setup starts names its CA `passport-proxy-<Proxy ID>` (`PASSPORT_PROXY_CA_COMMON_NAME` in `proxy.env`); older Proxies, and ones set up on this machine before, all use `passport-proxy`. Fix for this call: add `--cacert ~/.passport/ca.pem` to the command. To fix it for good, remove the old Passport CAs from the system trust store. |
-| `curl: (56)` or `502` | The daemon, the Proxy or the API failed the call. Ask them to run it again with `curl -v` and follow **Calls through the Proxy**. `call verify` tells whether the Proxy works. |
+| `Passport daemon is not running` from the `eval` line | `passport daemon start` (Linux needs it after every reboot), then the `eval` line again. |
+| `cannot reach …` from `passport daemon start` | Its pre-start check couldn't reach the management host. With a Proxy on this machine, check `passport proxy status`; then `passport daemon start --skip-vpn-check`. |
+| `curl: (35)` or `curl: (60)`, a certificate or TLS error, such as `block type is not 01` | curl doesn't trust the Proxy's certificate for the API. Most often the machine already trusts another Passport Proxy's CA with the same name, and curl picks the wrong one. Older Proxies, and ones set up on this machine before, all name their CA `passport-proxy`. Fix for this call: add `--cacert ~/.passport/ca.pem` to the command. To fix it for good, remove the old Passport CAs from the system trust store. |
+| `curl: (56)` or `502` | The daemon, the Proxy or the API failed the call. Ask them to run it again with `curl -v` and follow **Calls through the Proxy**. `call verify` (`passport proxy test`) tells whether the Proxy works. |
 | The right answer, but `call check` doesn't see it | The call went through another Proxy, such as one a team admin set up on this machine before. `passport whoami` names the Proxy the CLI uses. |
 
-## Proxy image
 
-The Proxy image in `references/urls.env` is public. A `404`, `403` or
-`denied` on download means Docker can't reach the registry or the tag in
-`urls.env` is wrong. Check the network first. Never ask for registry
-credentials.
+## Coming back to an older setup
 
-## Proxy keys lost
+Setups from skill 0.5 and older ran the Proxy and the Secret Vault
+(HashiCorp) themselves: containers `passport-proxy` and `passport-vault` with
+this skill's label, files in `~/.passport/onboarding/`. `doctor` shows
+`data.proxy` as `skill`.
 
-`~/.passport/onboarding/keys/ref.pem` decrypts every Vault Reference made
-for this Proxy. If it was deleted or changed, Passport Cloud refuses the Proxy
-(`409`) and old References can't be decrypted. Explain this and stop: there's
-no automatic fix. The user can delete the Proxy Configuration in the app and
-start the Proxy stage again; the sample API's and the first API's References
-then need creating again.
-
-## Secret Vault (HashiCorp) data lost
-
-If the `passport-vault-data` volume or `~/.passport/onboarding/vault/` is
-gone, run `vault up`: it creates a fresh Secret Vault (HashiCorp), stores the demo secret again
-and writes the new `VAULT_TOKEN` into `proxy.env`. Then `proxy start` (it
-recreates the Proxy so it reads the new token). The user stores the first API's
-secret again in the Secret Vault (HashiCorp) UI. References keep working: they point at paths.
+- **It still works.** The team already has that Proxy, so `passport login`
+  just signs in and uses it. The extras use its files. Nothing to do.
+- **To move to the CLI's Proxy** (`passport proxy up`, files in
+  `~/.passport/proxy/`), in this order, each after the user says yes:
+  1. The user deletes the old Proxy Configuration at `<app>/access-proxies`.
+     Vault References made for it stop working; the user makes them again.
+  2. `passport-onboard legacy remove`: removes only this skill's two
+     containers. The Secret Vault's data volume and `~/.passport/onboarding/`
+     stay.
+  3. The user runs `passport proxy up`, then `passport login`.
+  4. `login check`, then `call verify`.
 
 ## Coming back to a broken setup
 
 | What broke | What to do |
 |---|---|
 | Docker isn't running | The user starts Docker Desktop, OrbStack or Colima. |
-| A container stopped | `vault up` / `proxy start` start it again. |
-| Secret Vault (HashiCorp) locked | It unlocks itself at start; if not, `vault up` unlocks it. |
-| Proxy not Healthy | `proxy start` again, then follow its error code above. |
+| A container stopped, or the Secret Vault is locked | The user runs `passport proxy up`: it starts what is stopped. An older setup: `docker start passport-vault passport-proxy`. |
+| Proxy not Healthy | `passport proxy status`; then `passport proxy up`, and follow its finding. |
 | CLI signed out | `passport login`. |
-| The API key's team differs from the one recorded | Ask which team to continue with; a different team starts again from the sign-in step. |
-| `~/.passport/onboarding/` deleted | **Proxy keys lost**: explain and stop. |
+| `~/.passport/proxy/` deleted | The Proxy's keys are gone. The user deletes the Proxy Configuration at `<app>/access-proxies`, then runs `passport proxy up`; Vault References need making again. |
 
 ## Certificate errors on this machine
 
@@ -139,4 +159,4 @@ order and stop at the first that's wrong:
 3. The tool reads the right trust store: curl `SSL_CERT_FILE`, Node
    `NODE_EXTRA_CA_CERTS`, Python `REQUESTS_CA_BUNDLE`.
 4. The certificate is current: `passport whoami`. Expired: `passport login`.
-5. The destination's own certificate: read `docker logs passport-proxy`.
+5. The destination's own certificate: `passport proxy logs`.
