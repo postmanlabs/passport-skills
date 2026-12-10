@@ -72,6 +72,7 @@ messages end in a numbered *To fix* list: relay it.
 | `your account isn't in a Passport organization` | The account has no team: the signup didn't finish, or the user signed in with another account. They sign up with `doctor`'s `data.links.signup` (or accept an invitation), then run `passport login` again. |
 | `isn't ready`, `Not connected` or `setup expired` | The team already has a Proxy, running elsewhere, and it isn't Healthy. An admin fixes it at `<app>/access-proxies`. Or, as admin, the user deletes it there and runs `passport proxy up` to run it on this machine. |
 | A `passport proxy up` finding (after the user answered Y) | See **passport proxy up** below. |
+| `passport whoami`: `Managed Passport credentials could not be verified. Run passport setup again.` | Not a managed (MDM) machine, despite the word: login signed in, but this machine's certificate isn't in place (seen with CLI 0.9.16 after login said the Proxy is live). The user runs `passport setup` in their terminal, then `login check`. |
 | `Login succeeded, but Passport credentials were not refreshed` | Setup failed after sign-in. The user runs `passport login` again; `passport doctor` says why. |
 | `Default authentication details already exist: Override it / Store as an alias / Abort` | Login ran before on this machine. The user picks **Override it**. |
 | The browser didn't open | The user opens the link login prints. On a remote machine (SSH), they open it in their own browser. |

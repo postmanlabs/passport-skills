@@ -100,7 +100,10 @@ If the user says the signup failed or the page showed something else:
      is stopped and changes nothing else. Tell me when it says your Proxy is
      live."** Then `login check` again.
    - `setUp: false`: login didn't finish. Ask what it printed last, and
-     follow `troubleshooting.md`, "passport login". `signedIn: true` with it
+     follow `troubleshooting.md`, "passport login". If the user says login
+     worked, ask them to run `passport whoami`: a `Managed Passport
+     credentials could not be verified` error is not MDM; they run
+     `passport setup`. `signedIn: true` with it
      most often means a member of a team with no Proxy, or the Proxy
      question answered `n`.
    - `mode` is `managed`, or `data.proxy` is `none` with `setUp: true` and
