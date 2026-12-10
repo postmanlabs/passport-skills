@@ -55,6 +55,8 @@ checks it with `passport proxy test`. Then it offers: add your own API, how Pass
 team, or let your agent call the Passport API. No Proxy Configuration lines or Passport API key to
 paste; a key is asked for only by the optional extras. A setup from 0.5 keeps working; the skill can
 move it to the CLI's Proxy.
+0.6.1 sends you to the app's setup page for a short tour of what was created, once setup is done
+and in *How Passport works*.
 
 **Coming from 0.3.x:**
 - Set up on AWS? 0.4.0 can't remove it. Use the old guide's
