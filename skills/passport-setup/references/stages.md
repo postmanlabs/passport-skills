@@ -123,8 +123,9 @@ If the user says the signup failed or the page showed something else:
 2. On a pass, one message: the *It works* banner, then **"Passport is set
    up. `passport proxy test` called a demo API through your Proxy with only a
    secret reference, `{{vault:<data.pointer>}}`. The Proxy added the real
-   key, and the API accepted it."** Then **Where to go from here**, in the
-   same message.
+   key, and the API accepted it."** Then: **"See what was just created, with a
+   short tour: open `<PASSPORT_APP_URL>/setup` and click *Show me what was
+   created*."** Then **Where to go from here**, in the same message.
 3. On `proxy_test_failed`: read `error.logs`, say in one or two lines what
    the CLI says is wrong, and give its fix; `troubleshooting.md`, "passport
    proxy test". On `no_local_proxy`: as `login check` with `data.proxy`
@@ -138,8 +139,8 @@ five every time, with the same numbers in the same order. Once
 
 1. **"Add your own API: an API you really call. Its key goes into your
    Secret Vault, and your calls hold only a secret reference."**
-2. **"How Passport works: what runs where, what was just created, and the
-   call with a secret reference, run by you."**
+2. **"How Passport works: what runs where, a tour of what was just created
+   in the app, and the call with a secret reference, run by you."**
 3. **"Invite your team, and run the Proxy in the cloud."**
 4. **"Let your agent call the Passport API: your Passport API key goes into
    the Secret Vault, so I set up Passport with only a secret reference."**
@@ -179,7 +180,11 @@ When an option is done, end that message with the list again.
 ## How Passport works — optional
 
 1. Show the diagram from `references/welcome.md`, "How Passport works".
-2. Then what `passport proxy test` made, as a table: object, *What it is*.
+2. Then the tour, in the same message: **"Now see it in the app. Open
+   `<PASSPORT_APP_URL>/setup` and click *Show me what was created*: a short
+   tour of each part of the demo, where it lives in Passport."** Always the
+   full `/setup` link, never the app's home page.
+3. Then what `passport proxy test` made, as a table: object, *What it is*.
 
    | Object | What it is |
    |---|---|
@@ -192,7 +197,7 @@ When an option is done, end that message with the list again.
 
    Under it: **"The Proxy's files are in `~/.passport/proxy/`: its settings,
    its two private keys and the Secret Vault's keys. You never edit them."**
-3. Then the call, run by the user, in the same message. Run
+4. Then the call, run by the user, in the same message. Run
    `passport-onboard call plan` first. Say: **"Try it yourself. In your
    terminal, first run this, so that tab uses Passport:**
 
@@ -209,12 +214,10 @@ When an option is done, end that message with the list again.
    **It answers `<data.expected>`. Your command held only the secret
    reference; the Proxy swapped in the real key on the way. Tell me when
    you've run it."**
-4. When they say done: `passport-onboard call check`.
+5. When they say done: `passport-onboard call check`.
    - `pass: true`: **"The Proxy saw your call. See it in the Proxy's
      console: `<data.console.url>`, username `admin`, password
-     `passport-local`, under *Activity*. For a tour of the app, open
-     `<PASSPORT_APP_URL>/setup` and click *Show me what was created*."** Then
-     the list.
+     `passport-local`, under *Activity*."** Then the list.
    - `seen: false`, or they saw `"status":"rejected"`: `troubleshooting.md`,
      "The user's call".
 
