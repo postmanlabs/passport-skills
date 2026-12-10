@@ -2,8 +2,9 @@
 
 This repository is the **Postman Passport** skills, shipped as one `passport` plugin with two skills,
 each self-contained in its own folder under `skills/`:
-- `skills/passport-setup/` — set up Passport on this machine (a Proxy and a Secret Vault (HashiCorp) in Docker,
-  macOS and Linux), the user calls a sample API with a secret reference in place of its key; then, optionally,
+- `skills/passport-setup/` — set up Passport on this machine (macOS and Linux): the user installs the CLI and
+  runs `passport login`, which starts a Proxy and a Secret Vault (HashiCorp) in Docker; `passport proxy test`
+  checks it, and the user calls a demo API with a secret reference in place of its key; then, optionally,
   one of their own APIs is secured the same way, and their Passport API key moves into the Secret
   Vault and is rotated.
 - `skills/passport-public-api/` — once Passport is set up, register APIs and manage credentials (Vault
@@ -37,7 +38,7 @@ it points back to `passport-setup`.
   `references/stages.md`. Vocabulary and the why: `shared/concepts.md`. Every URL, image and version:
   `shared/urls.env`. Symptoms and fixes: `references/troubleshooting.md`. What was tested and when:
   `references/verification.md` (not inline "verified on" notes). Link to the home instead of copying it.
-- **The user only types real tools** (the Passport app, the Secret Vault (HashiCorp) UI, `passport`, `docker`, an
+- **The user only types real tools** (the Passport app, `passport`, `docker`, an
   editor). `scripts/passport-onboard` is the agent's; never hand it to the user.
 - **Point at a file and a heading or step**, and update every reference to it when you rename. Paths inside a
   skill are relative to its folder. CI checks that every `references/`, `scripts/` and `templates/` path

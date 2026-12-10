@@ -92,16 +92,18 @@ The Proxy checks every link before it swaps the secret reference for the real va
 | `ca.pem` | `PASSPORT_PROXY_PRIVATE_KEY_PATH` | Private key. The Proxy derives its CA from it, signs client certificates and re-signs destination certificates. |
 | `ref.pem` | `PASSPORT_PROXY_REFERENCE_PRIVATE_KEY_PATH` | Private key that decrypts Vault References. Its public half is sent to Passport Cloud at registration. |
 
-Both are made once with `openssl genrsa` and required: the Proxy refuses to
-start without either. Never regenerate `ref.pem`.
+`passport proxy up` makes both once, in `~/.passport/proxy/keys/`; both are
+required, and the Proxy refuses to start without either. Never regenerate
+`ref.pem`.
 
 ## Secret Vault (HashiCorp) in this setup
 
-- Persistent: secrets live on a Docker volume and survive restarts. The
-  container unlocks itself at start.
-- The Proxy and the Secret Vault (HashiCorp) UI both use the root token (`VAULT_TOKEN` in
-  `~/.passport/onboarding/proxy.env`). In production, the Proxy gets its own
-  read-only token and people sign in as themselves.
+- `passport proxy up` starts it (container `passport-vault`) beside the Proxy.
+  Secrets live on a Docker volume and survive restarts; after a restart it
+  can come back locked, and `passport proxy up` unlocks it.
+- The Proxy uses the root token (`VAULT_TOKEN` in `~/.passport/proxy/proxy.env`;
+  the token itself in `~/.passport/proxy/vault/root-token`). In production, the
+  Proxy gets its own read-only token and people sign in as themselves.
 - `VAULT_ADDR` and `VAULT_TOKEN` are HashiCorp's own variable names, not
   `PASSPORT_PROXY_`-prefixed.
 

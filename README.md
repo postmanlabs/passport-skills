@@ -10,7 +10,7 @@ One `passport` plugin, two skills:
 
 | Skill | Use it to | Starts when |
 |---|---|---|
-| [`passport-setup`](skills/passport-setup/SKILL.md) | Set up a Passport Proxy and a Secret Vault (HashiCorp) in Docker on your machine, then call a sample API with a secret reference in place of its key; optionally, secure one of your own APIs the same way, and move your Passport API key into the vault and rotate it | you say **`setup passport`** |
+| [`passport-setup`](skills/passport-setup/SKILL.md) | Install the Passport CLI and run `passport login`, which starts a Passport Proxy and a Secret Vault (HashiCorp) in Docker on your machine; then check it with `passport proxy test` and call a demo API with a secret reference in place of its key; optionally, secure one of your own APIs the same way, and let your agent call the Passport API with a key kept in the vault | you say **`setup passport`** |
 | [`passport-public-api`](skills/passport-public-api/SKILL.md) | Register APIs and manage credentials (Vault References, bindings, access requests) through the Passport public API | a task needs an API credential instead of a `.env` file |
 
 `passport-public-api` assumes Passport is already set up; if it isn't, it points back to `passport-setup`.
@@ -48,6 +48,13 @@ proof, ending on the app's setup page) or learn as you go (the full walkthrough)
 longer cuts the team ID.
 0.5.6 reads a Passport response from the public docs: when a request through Passport fails or
 does something unexpected, both skills follow `references/read-response.md` before anything else.
+0.6.0 is login-first and needs Passport CLI 0.9.15. Three steps, with no quick-or-guided choice: you
+sign up (the link sends you back to your agent), run one command that installs the CLI and runs
+`passport login` (which starts the Proxy and the Secret Vault with `passport proxy up`), and the skill
+checks it with `passport proxy test`. Then it offers: add your own API, how Passport works, invite your
+team, or let your agent call the Passport API. No Proxy Configuration lines or Passport API key to
+paste; a key is asked for only by the optional extras. A setup from 0.5 keeps working; the skill can
+move it to the CLI's Proxy.
 
 **Coming from 0.3.x:**
 - Set up on AWS? 0.4.0 can't remove it. Use the old guide's
@@ -68,13 +75,14 @@ The agent reads `AGENTS.md`, which points it at the right skill. The stage-by-st
 
 ## Prerequisites
 - macOS or Linux with Docker (Docker Desktop, OrbStack, Colima, or Docker Engine).
-- `curl`, `jq`, `openssl`. The skill checks for them and the Passport CLI, and offers the install command
-  for anything missing.
-- A Passport account; the skill helps you sign up. You need to be a team admin; a new signup is one.
+- `curl` and `jq`. The skill checks for them and the Passport CLI (0.9.15 or newer), and offers the
+  install command for anything missing.
+- A Passport account; `passport login` lets you sign up. To start a Proxy you need to be a team admin;
+  a new signup is one.
 
 ## Safety
-Secrets never go in the chat: you save them into files on your machine with a command in your own
-terminal that doesn't show them, or into the Secret Vault (HashiCorp) UI.
+Secrets never go in the chat: you save them on your machine with a command in your own terminal that
+doesn't show them. You run `passport login` and the installers yourself.
 The skill never reads the CLI's `passportrc`, never approves its own access requests, shows its plan
 before creating anything, and never deletes anything it didn't make.
 
@@ -83,12 +91,15 @@ The plugin has no hooks, MCP servers or background processes of its own. Everyth
 agent runs in your terminal once a skill is in use.
 
 - **Installs, with your OK:** the Passport CLI with the official installer (you run it; it asks for your
-  password), and `curl`, `jq` or `openssl` from your package manager if they're missing.
-- **Docker:** `hashicorp/vault` and the Passport Proxy image, pulled anonymously (exact tags in
-  [`references/urls.env`](skills/passport-setup/references/urls.env)). Containers `passport-vault` and
-  `passport-proxy`, network `passport-net`, volume `passport-vault-data`, all on `127.0.0.1` only.
-- **Files:** `~/.passport/onboarding/` holds setup state, the Proxy's settings and keys, and the Secret Vault (HashiCorp) unseal key and root token, all readable only by you.
-- **Passport services:** the Passport app and API for sign-in, the public API, and Proxy registration.
+  password), and `curl` or `jq` from your package manager if they're missing.
+- **Docker, through the CLI:** `passport login` (or `passport proxy up`) pulls `hashicorp/vault` and the
+  Passport Proxy image and runs containers `passport-vault` and `passport-proxy`, on `127.0.0.1` only.
+  The CLI pins the images. The skill starts no container itself.
+- **Files:** the CLI keeps the Proxy's settings and keys and the Secret Vault (HashiCorp) unseal key and
+  root token in `~/.passport/proxy/`; the skill keeps its state in `~/.passport/onboarding/`. Both are
+  readable only by you.
+- **Passport services:** the Passport app and API for sign-in, the public API (the optional extras), and
+  Proxy registration.
   The exact hosts are in `references/urls.env`.
 - **Verification calls:** a demo API (`references/urls.env`) and the Passport public API itself, both
   sent through your Proxy.
@@ -102,7 +113,6 @@ skills/                   two skills, each self-contained (installs copy a skill
     SKILL.md              rules, the script's contract, the stage list
     references/           welcome, stages, troubleshooting, verification (+ the shared copies)
     scripts/              passport-onboard, the agent's helper (the user never runs it)
-    templates/            proxy.env, api-key.env, Secret Vault (HashiCorp) config and start script
   passport-public-api/
     SKILL.md              the whole skill
     references/           the shared copies

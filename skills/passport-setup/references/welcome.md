@@ -1,11 +1,9 @@
-# Welcome (show this before any action)
+# Welcome, and how Passport works
 
-Three messages, each as written. Before the first, run nothing except
-`passport-onboard status`. Fill `<PASSPORT_DEMO_API_HOST>` and
-`<PASSPORT_DOCS_URL>` from `status`'s `data.docsUrl`, `<version>` from
-`status`'s `data.skillVersion` (both are in the first `status` output: fill
-them, never show the placeholder), and `<update command>` for the agent you run
-in:
+The first message, and the diagram that the *How Passport works* option
+shows. Fill `<version>` from `status`'s `data.skillVersion`, the signup link
+from `doctor`'s `data.links.signup`, and `<update command>` for the agent you
+run in. Never show a placeholder.
 
 | Agent | Update command |
 |---|---|
@@ -13,74 +11,34 @@ in:
 | Codex | `codex plugin marketplace update postmanlabs/passport-skills`, then start a new session |
 | Anything else | `npx skills add postmanlabs/passport-skills` |
 
-## Message 1: the choice
+## Message 1: sign up
 
-No progress line: nothing has started yet. Show it, then wait for the reply.
-It's *choices as a list*, never the menu tool, so the user sees all of it.
-
-- 1 (quick): `passport-onboard mode quick`, then `doctor`, and follow
-  **Quick setup** in `stages.md`. Messages 2 and 3 are not shown.
-- 2 (learn): `passport-onboard mode guided`, then show Message 2.
-- 3 (a team): say it's coming soon, then show the list again with **"4. Stop
-  for now"**.
+No progress line: nothing has started yet. Show it as written, then wait.
+On 1 or 2: `passport-onboard mark signup`, then Sign in in `stages.md`.
 
 ---
 
 *passport-setup <version>. To update: <update command>.*
 
 Passport lets you and your AI agents call APIs without the real key in your
-hands. A Passport Proxy and a Secret Vault (HashiCorp) run in Docker on this
-machine. The Proxy adds the real key on the way to the API.
+hands. Setup takes three steps: you sign up, you run one command, and I check
+it works.
 
-**How do you want to set it up?**
+**Step 1: create your Passport account.** Open this link and sign up:
 
-1. **Quick setup.** I set it up and check it works. You sign in and paste
-   what the app gives you.
-2. **Learn as you go.** The same setup, step by step, and you make the test
-   call yourself.
-3. **A team (coming soon).** Hosted in the cloud, shared by your team.
+<data.links.signup>
 
-To do it by hand instead: <PASSPORT_DOCS_URL>.
+A new signup makes you the admin of a new team. When the page says *You can
+close this tab and continue in your agent*, come back here.
 
----
-
-## Message 2: the call (learn as you go)
-
-Start it with the progress line. Show it, then stop and wait for the reply:
-no menu, nothing else. On any reply (what it printed, "done", or "skip"), run
-`passport-onboard mark welcome` and `doctor`, then send Message 3 and the
-prerequisites (`stages.md`, Check prerequisites) as one message. If it
-printed `"status":"rejected"`, see `troubleshooting.md`, "The user's call",
-first line.
+1. **I've signed up**
+2. **I already have an account**
 
 ---
 
-**The goal of this setup: you call an API without its key in the command.**
+## How Passport works
 
-**Open a new terminal tab, keep it open, and run this.** It's how you call an
-API today: the key is right in the command, and so in your shell history.
-
-```bash
-curl -s -H 'x-demo-api-key: sdfdsfdsfsdfdfsdfds' https://<PASSPORT_DEMO_API_HOST>/
-```
-
-It answers `{"status":"authenticated",…}`. It's a public sample key, so it's
-safe to run. By the end of this setup, you run the same call with a secret
-reference, `{{vault:…}}`, where the key is now: the key itself is never in
-your command or your shell history.
-
-**Tell me what it printed, or say skip.**
-
----
-
-## Message 3: how it works, and the plan (learn as you go)
-
-The first part of the prerequisites message, before the `doctor` table.
-
----
-
-**Here's how Passport makes that call work without the key in it, and then
-the plan.**
+Show it when the user picks *How Passport works*, or asks.
 
 ```text
 ┌─ 🟦 YOUR MACHINE ────────────────────────┐
@@ -102,22 +60,8 @@ the plan.**
     Target API
 ```
 
-🟦 Your machine holds only secret references. 🟩 Your network is the only place the
-real key is used: the Proxy fetches it from the Secret Vault. 🟨 Passport
-Cloud holds the rules, never a secret. Here, the Proxy and the Secret Vault
-(HashiCorp Vault) run in Docker on this machine. In production, the Proxy
-runs in your own cluster.
-
-Three steps:
-
-1. **Get ready**: check the tools this setup needs, and sign in to the
-   Passport app.
-2. **Get the Proxy live**: I start the Secret Vault and the Proxy in Docker.
-   You save the Proxy's ID from the app.
-3. **Verify**: Passport is set up once the Proxy is live. To check it, you
-   save a Passport API key so I can register a sample API, then you sign in
-   to the Passport CLI and run the same call with a secret reference.
-
-After that, everything is optional: explore the app, protect your Passport
-API key the same way, or secure one of your own APIs. You can stop after any step and
-pick up later by saying "set up passport" again.
+**"🟦 Your machine holds only secret references. 🟩 Your network is the only
+place the real key is used: the Proxy fetches it from the Secret Vault. 🟨
+Passport Cloud holds the rules, never a secret. Here, the Proxy and the Secret
+Vault (HashiCorp Vault) run in Docker on this machine. In production, the
+Proxy runs in your own cluster."**
