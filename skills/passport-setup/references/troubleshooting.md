@@ -115,7 +115,8 @@ changes nothing. Its finding names the fix; these need more.
 | Proxies but no default | The user makes one the default at `<app>/access-proxies`. |
 | `has already started elsewhere` | That Proxy Configuration is in use on another machine. Pick another, or delete it in the app. |
 | `Docker` not running / no Compose v2 | The user starts Docker Desktop, OrbStack or Colima, or installs Compose v2. |
-| A port in use | Something else listens on 127.0.0.1:8443 or 8081. The user stops it. |
+| A port in use | Something else listens on 127.0.0.1:8443, 8081 or 8200. The user stops it. |
+| `proxy.port-busy` on 8200 | Something holds the Secret Vault UI's port: a Vault of the user's own, or the `passport-vault-ui` forwarder from *The Secret Vault UI*. The forwarder: `docker rm -f passport-vault-ui`, then `passport proxy up` again. |
 | `Secret Vault` failed | `passport proxy logs` shows why. |
 | `not Healthy after 120s` | The finding quotes the Proxy's log lines: say in one line what they say is wrong. |
 
@@ -137,7 +138,7 @@ changes nothing. Its finding names the fix; these need more.
 | `x-passport-proxy-error: unsupported-vault-type` | The Vault Reference's vault type isn't one this Proxy reads. Use HashiCorp. |
 | `x-passport-proxy-error: vault-error` | The Secret Vault (HashiCorp) is down, sealed or unreachable: the user runs `passport proxy up`, then the call again. |
 | Demo API answers 401 with `"key":"{{vau…"` | The secret reference arrived unchanged. Check the response as in `references/read-response.md`: if it lists the reference as passed through, the docs say why. With no `X-Passport-` header at all, the request skipped the Proxy: an old terminal without `HTTPS_PROXY`, or a `NO_PROXY` host. Otherwise the reference isn't the UUID from `passport whoami --json` (for example a Vault Reference's name, or a typo). |
-| The reference is passed through as not covered by its grant, though the grant exists | The local Proxy (v0.14.0, pinned by the CLI) can't match an Endpoint `host` stored with a port. Recreate the Endpoint with a bare host, then `passport refresh`. |
+| The reference is passed through as not covered by its grant, though the grant exists, and the Endpoint's `host` has a port | The Proxy version an older CLI pins can't match a `host` with a port. Update the Passport CLI and run `passport proxy up`, or recreate the Endpoint with a bare host, then `passport refresh`. |
 | `failed to decrypt vault reference: <uuid>` | The Reference was encrypted for another Proxy. Create it again now that yours is the team's Proxy. |
 | Secret value empty or not found | The Secret Vault path or key is wrong: path relative to `secret/`, value under the key `value`. `vault check <path>` reports both. |
 | Endpoint works but isn't in the app | It has no Resource Group. Attach one. |
@@ -159,6 +160,28 @@ it printed.
 | `curl: (56)` or `502` | The daemon, the Proxy or the API failed the call. Ask them to run it again with `curl -v` and follow **Calls through the Proxy**. `call verify` (`passport proxy test`) tells whether the Proxy works. |
 | The right answer, but `call check` doesn't see it | The call went through another Proxy, such as one a team admin set up on this machine before. `passport whoami` names the Proxy the CLI uses. |
 
+
+## The Secret Vault UI
+
+The UI is at `http://127.0.0.1:8200/ui`, *Token* sign-in, token in
+`~/.passport/proxy/vault/root-token` (an older setup of this skill:
+`~/.passport/onboarding/vault/root-token`). The user copies it with
+`pbcopy < …` on macOS; never print it or read it into chat.
+
+| Symptom | Cause / fix |
+|---|---|
+| `127.0.0.1:8200/ui` doesn't load | The CLI predates publishing port 8200. Update the Passport CLI and run `passport proxy up`. Or, for now, a forwarder on loopback only (below). |
+| The console's store-secret command says `403 permission denied` | An older console read the token from `~/.passport/onboarding/vault/root-token`, which a `passport proxy up` setup doesn't have, so it sent an empty token. Copy the command again from a current console, or change the token path in it to `~/.passport/proxy/vault/root-token`. Or store it with `vault store-cmd`. |
+| `passport proxy up` says port 8200 is in use | See *passport proxy up*, `proxy.port-busy`. |
+
+The forwarder, for a CLI without port 8200 (the user runs it):
+
+```bash
+docker run -d --name passport-vault-ui --network passport_default -p 127.0.0.1:8200:8200 alpine/socat tcp-listen:8200,fork,reuseaddr tcp-connect:passport-vault:8200
+```
+
+Remove it with `docker rm -f passport-vault-ui`, and always before updating
+the CLI: a newer `passport proxy up` stops on `proxy.port-busy` while it runs.
 
 ## Coming back to an older setup
 
