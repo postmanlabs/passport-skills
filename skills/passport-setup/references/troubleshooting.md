@@ -15,7 +15,7 @@ list; the tables here only add what the CLI can't know.
 |---|---|---|
 | `unsupported_os` | Not macOS or Linux | Stop. Windows isn't supported by this skill yet; the user can still run `passport login` there. |
 | `missing_tool` | A tool the step needs is absent | Run `doctor`. |
-| `no_local_proxy` | `call verify`: no Proxy runs on this machine | If the team's Proxy runs elsewhere, Passport works through it: skip the test. To run one here, the user runs `passport proxy up`. |
+| `no_local_proxy` | `call verify`: no Proxy runs on this machine | If the team's Proxy runs elsewhere, Passport works through it: skip the test. To run one here, the user runs `passport proxy up`. See **This machine has a Proxy already**. |
 | `proxy_test_failed` | `passport proxy test` failed | Read `error.logs`: the CLI's `✕` line says what failed, and its *To fix* list what to do. See **passport proxy test** below. |
 | `refresh_failed`, `cli_signed_out` | The CLI's sign-in lapsed (`WORKOS_REAUTH_REQUIRED`) | The user runs `passport login`, then rerun the step. |
 | `verify_first`, `plan_first`, `apply_first`, `secure_first`, `rotate_first` | A step ran out of order | Run the step the hint names. |
@@ -37,20 +37,69 @@ list; the tables here only add what the CLI can't know.
 | `not_ours`, `docker_rm` | `legacy remove`: a container has another label, or Docker refused | Never touch a container this skill didn't make. The user removes it. |
 | `api_error` | The public API returned an unexpected status, or no reply at all (status `000`: network or VPN) | Show the status and its `code`; don't retry. |
 
-## passport login
+## Signing up
 
-The user runs it in their own terminal; ask what it printed.
+| What happened | Fix |
+|---|---|
+| The page asks to sign in, not sign up | The user has an account already: they sign in, or pick *I already have an account*. |
+| Signed up, but the page didn't say *continue in your agent* | Carry on: the account works. `passport login` says if the team is missing. |
+| The email address is taken | The user signs in with it, or signs up with another one. |
+| Signed up with an invitation, into someone else's team | They're a member, not an admin: see **Members** below. |
+
+## The install command
+
+`<data.loginCmd>` installs the CLI, then runs `passport login`. The user runs
+it in their own terminal; ask what it printed.
 
 | It printed | Cause / fix |
 |---|---|
-| `Start a Proxy on this machine now? (Y/n)` | The team has no Proxy. The user answers **Y**; login starts one (`passport proxy up`) and finishes setup. |
-| No question, and `passport proxy up` under *To fix* | No terminal to ask on (run with `!` in the chat, or piped), no `docker` on PATH, or the user answered `n`. The user runs `passport proxy up` in their own terminal, then `passport login`. |
-| `has no Proxy yet` and *Send an admin* | The user is a member. An admin of the team starts a Proxy; then the user runs `passport login` again. |
-| `your account isn't in a Passport organization` | A new account with no team. The user creates one at `doctor`'s `data.links.signup`, or accepts an invitation, then runs `passport login` again. |
-| `isn't ready`, `Not connected` or `setup expired` | The team's Proxy runs elsewhere and isn't Healthy. An admin fixes it at `<app>/access-proxies`; or, as an admin, the user runs `passport proxy up` to run it on this machine. |
+| `Password:`, then nothing | sudo waits for the user's Mac or Linux password, typed blind. Not the Passport password. |
+| `not enough permissions` / `sudo is not available` | The installer can't write to its folder. The user installs as an admin user, or with sudo available. |
+| `curl: (6)`, `(7)` or `(35)` | No network to the download host, or a VPN or proxy blocks it. The user checks the network, then runs the command again. |
+| `passport: command not found` after the install | The install folder isn't on PATH, or the shell cached an old lookup. The user opens a new terminal tab and runs `passport login`. |
+| A version older than `<PASSPORT_CLI_MIN_VERSION>` | An old CLI comes first on PATH. `doctor` lists every `passport` on PATH; the user removes the old one. |
+
+## passport login
+
+The user runs it in their own terminal; ask what it printed. The CLI's own
+messages end in a numbered *To fix* list: relay it.
+
+| It printed | Cause / fix |
+|---|---|
+| `Start a Proxy on this machine now? (Y/n)` | The team has no Proxy, and the user is its admin. They press Enter (yes): login runs `passport proxy up`, then finishes setup. |
+| `<team> has no Proxy yet` and `passport proxy up` under *To fix*, with no question | An admin, but login couldn't ask: no terminal (run with `!` in the chat, or piped), no `docker` on PATH, or the user answered `n`. Docker running: the user runs `passport proxy up`, then `passport login`. |
+| `<team> has no Proxy yet` and *Send an admin* | The user is a **member**: see **Members** below. |
+| `your account isn't in a Passport organization` | The account has no team: the signup didn't finish, or the user signed in with another account. They sign up with `doctor`'s `data.links.signup` (or accept an invitation), then run `passport login` again. |
+| `isn't ready`, `Not connected` or `setup expired` | The team already has a Proxy, running elsewhere, and it isn't Healthy. An admin fixes it at `<app>/access-proxies`. Or, as admin, the user deletes it there and runs `passport proxy up` to run it on this machine. |
+| A `passport proxy up` finding (after the user answered Y) | See **passport proxy up** below. |
 | `Login succeeded, but Passport credentials were not refreshed` | Setup failed after sign-in. The user runs `passport login` again; `passport doctor` says why. |
-| `Default authentication details already exist: Override it / Store as an alias / Abort` | `passport login` run again on a machine already signed in. The same account: **Override it**. |
-| `Use Passport from your coding agent: install the skill…` | The CLI's hint for this skill. The user already has it: carry on. |
+| `Default authentication details already exist: Override it / Store as an alias / Abort` | Login ran before on this machine. The user picks **Override it**. |
+| The browser didn't open | The user opens the link login prints. On a remote machine (SSH), they open it in their own browser. |
+| The browser shows an error, or login times out | The user runs `passport login` again. A company SSO page that refuses: their IT team. |
+| Signed in to the wrong account or team | The user runs `passport logout`, then `passport login`, and picks the right account in the browser. |
+| `Use Passport from your coding agent: install the skill…` | The CLI's hint for this skill. The user has it already: carry on. |
+
+`login check` after a login that didn't finish: `setUp: false`. With
+`signedIn: true` the user signed in, but setup stopped (one of the rows
+above). With `signedIn: false` they never finished signing in.
+
+### Members
+
+A member can't start a Proxy; an admin does. Say: **"Your team's admin sets
+up the Proxy. Send them `<PASSPORT_APP_URL>/setup`. When it's live, run
+`passport login` again."** Then stop. To try Passport on their own, the user
+signs up again with another email address: a new signup makes a new team,
+with them as its admin.
+
+### This machine has a Proxy already
+
+| What | Fix |
+|---|---|
+| `doctor` `data.proxy` is `cli` | `passport proxy up` ran here before. Login uses it; nothing to do. A second `proxy up` changes nothing. |
+| `data.proxy` is `skill` | An older setup of this skill: **Coming back to an older setup**. |
+| `data.proxy` is `other`, or `passport proxy up` says `passport-proxy` exists and isn't ours | A container with that name that neither made. The user renames or removes it. |
+| The team's Proxy runs elsewhere (hosted, Kubernetes, another machine) | Login uses it: no Proxy on this machine. `login check` shows `proxy: none` and `setUp: true`. Passport is set up; skip Verify. |
+| The Proxy was set up on another machine with `passport proxy up` | It works only while that machine runs. To move it here, the user deletes it at `<app>/access-proxies`, then runs `passport proxy up` here. Vault References made for it need making again. |
 
 ## passport proxy up
 
@@ -95,12 +144,7 @@ changes nothing. Its finding names the fix; these need more.
 
 ## The user's call
 
-The sample call in the welcome, before setup, answering
-`{"status":"rejected",…}`: the command was changed on the way, most often by a
-paste that lost or curled a quote. Its `key` shows what arrived. Copy it again
-from the welcome and paste it as one line.
-
-The user runs the after command in their own tab; you can't see it. Ask what
+The user runs the call in their own tab; you can't see it. Ask what
 it printed.
 
 | They saw | Cause / fix |

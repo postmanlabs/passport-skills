@@ -48,10 +48,13 @@ proof, ending on the app's setup page) or learn as you go (the full walkthrough)
 longer cuts the team ID.
 0.5.6 reads a Passport response from the public docs: when a request through Passport fails or
 does something unexpected, both skills follow `references/read-response.md` before anything else.
-0.6.0 is login-first and needs Passport CLI 0.9.15: you run `passport login`, which signs you in and
-starts the Proxy and the Secret Vault (`passport proxy up`), and the skill checks it with `passport
-proxy test`. No Proxy Configuration lines or Passport API key to paste; a key is asked for only by the
-optional extras. A setup from 0.5 keeps working; the skill can move it to the CLI's Proxy.
+0.6.0 is login-first and needs Passport CLI 0.9.15. Three steps, with no quick-or-guided choice: you
+sign up (the link sends you back to your agent), run one command that installs the CLI and runs
+`passport login` (which starts the Proxy and the Secret Vault with `passport proxy up`), and the skill
+checks it with `passport proxy test`. Then it offers: add your own API, how Passport works, invite your
+team, or let your agent call the Passport API. No Proxy Configuration lines or Passport API key to
+paste; a key is asked for only by the optional extras. A setup from 0.5 keeps working; the skill can
+move it to the CLI's Proxy.
 
 **Coming from 0.3.x:**
 - Set up on AWS? 0.4.0 can't remove it. Use the old guide's

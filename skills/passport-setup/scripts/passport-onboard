@@ -31,11 +31,11 @@ HANDSON_RG="Passport public API"   # a Resource Group is named for its API
 API_HOST=${PASSPORT_API_URL#https://}; API_HOST=${API_HOST%%/*}
 # The setup itself, in order. The extras (own API, the Passport API for agents, rotation) come after
 # it, so they aren't on the progress line.
-# The setup type comes first: it holds the quick-or-guided choice, and quick setup skips the welcome.
-# login: the user ran `passport login` (signed in, and the Proxy is live). verify: passport proxy test passed.
-STAGES="setup-type welcome machine-check login verify"
-# The three steps the user sees, each a run of stages. Setup is done once login has a live Proxy; step 3 verifies it.
-STEPS="Get ready:setup-type welcome machine-check|Sign in:login|Verify:verify"
+# signup: the user has a Passport account. login: the user ran the install-and-login command (signed in,
+# and the Proxy is live). verify: passport proxy test passed.
+STAGES="signup login verify"
+# The three steps the user sees. Setup is done once login has a live Proxy; step 3 verifies it.
+STEPS="Sign up:signup|Sign in:login|Verify:verify"
 STAGE=status
 
 # ---------- output ----------
@@ -55,8 +55,7 @@ die() { # exit-code code hint [logs]
 need() { local t; for t in "$@"; do command -v "$t" >/dev/null 2>&1 || die 3 missing_tool "$t is not installed. Run: passport-onboard doctor"; done; }
 stage_name() {
   case $1 in
-    welcome) echo "How Passport works";; setup-type) echo "Choose your setup";; machine-check) echo "Check prerequisites";;
-    login) echo "Sign in with passport login";; verify) echo "Make the test call";;
+    signup) echo "Create your account";; login) echo "Install the CLI and sign in";; verify) echo "Check it works";;
     *) return 1;;
   esac
 }
@@ -243,13 +242,15 @@ cmd_status() {
   # A state file from skill 0.5 or older: its proxy and cli stages are now login and verify.
   is_done proxy && ! is_done login && mark_done login
   is_done cli && ! is_done verify && mark_done verify
+  # Setups from 0.6.0 and older had no signup stage; anyone who got past their first stage has an account.
+  { is_done login || is_done machine-check || is_done welcome; } && ! is_done signup && mark_done signup
   progress_calc
   local line_text=$PL_TEXT next=$PL_NEXT done_list=$PL_DONE n=$PL_N
   if $line; then printf '%s\n' "$line_text"; return 0; fi
   # The optional extras after setup: where each stands, so a resumed session offers only what's left.
   local extras
   extras="{\"ownApi\":$([ -n "$(sget .own.grant)" ] && echo true || echo false),\"keySecured\":$([ "$(sget .handson.verified)" = true ] && echo true || echo false),\"keyRotated\":$([ "$(sget .handson.rotated)" = true ] && echo true || echo false),\"setupKeyInFile\":$([ -n "$(env_get "$ONB/api-key.env" PASSPORT_API_KEY)" ] && echo true || echo false)}"
-  emit "{\"os\":$(js "$os"),\"done\":[${done_list}],\"next\":$(js "$next"),\"resume\":$([ "$n" -gt 0 ] && echo true || echo false),\"line\":$(js "$line_text"),\"mode\":$(js "$(sget .mode)"),\"extras\":$extras,\"skillVersion\":$(js "${PASSPORT_SKILLS_VERSION:-}"),\"docsUrl\":$(js "${PASSPORT_DOCS_URL:-}")}"
+  emit "{\"os\":$(js "$os"),\"done\":[${done_list}],\"next\":$(js "$next"),\"resume\":$([ "$n" -gt 0 ] && echo true || echo false),\"line\":$(js "$line_text"),\"extras\":$extras,\"skillVersion\":$(js "${PASSPORT_SKILLS_VERSION:-}"),\"docsUrl\":$(js "${PASSPORT_DOCS_URL:-}")}"
 }
 live_ok() { # stage — reality wins over state.json for the parts that can break
   case $1 in
@@ -266,7 +267,7 @@ cmd_mark() { # stage
 }
 
 cmd_doctor() {
-  STAGE=machine-check
+  STAGE=signup
   local os rows='' blocking=false t fix v n p
   os=$(uname -s)
   row() { # tool purpose status [fix]
@@ -321,10 +322,17 @@ cmd_doctor() {
   # Environment checks get a row only when they fail; the table is about tools.
   t=$(curl -s -m 15 -o /dev/null -w '%{http_code}' "$PASSPORT_API_URL/llms.txt" 2>/dev/null)
   [ "$t" = 200 ] || row "Passport Cloud" "Holds your rules" unreachable "Can't reach $PASSPORT_API_URL (got ${t:-no reply}). Check your network or VPN."
-  if command -v jq >/dev/null 2>&1 && ! $blocking; then state_init; mark_done machine-check; fi
   local links # the next stage's links, so the agent has nothing to look up before it writes
   links="{\"signup\":$(js "$PASSPORT_APP_URL/signup?design=next&origin=agent"),\"app\":$(js "$PASSPORT_APP_URL")}"
-  local more; more="\"signedIn\":$signed,\"proxy\":$(js "$owner"),\"os\":$(js "$os")"
+  # The one command the user runs for step 2: install (or update) the CLI, then sign in.
+  local install=true cmd
+  if command -v passport >/dev/null 2>&1; then
+    v=$(passport --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)
+    [ -n "$v" ] && ! version_lt "$v" "$PASSPORT_CLI_MIN_VERSION" && install=false
+  fi
+  if $install; then cmd="curl -fsSL $PASSPORT_CLI_INSTALLER | sh && passport login"; else cmd="passport login"; fi
+  $signed && command -v jq >/dev/null 2>&1 && { state_init; mark_done signup; }
+  local more; more="\"signedIn\":$signed,\"proxy\":$(js "$owner"),\"os\":$(js "$os"),\"cliInstalled\":$($install && echo false || echo true),\"loginCmd\":$(js "$cmd")"
   if $blocking; then emit "{\"ready\":false,\"checks\":[$rows],\"links\":$links,$more}" user "Some tools are missing or need attention" "passport-onboard doctor"
   else emit "{\"ready\":true,\"checks\":[$rows],\"links\":$links,$more}"; fi
 }
@@ -354,15 +362,6 @@ vault_check() { # path under secret/ — reports presence of the key "value", ne
   fi
 }
 
-cmd_mode() { # quick | guided: the user's choice at the start, recorded as the setup type
-  STAGE=setup-type
-  case ${1:-} in quick|guided) ;; *) die 1 usage "passport-onboard mode quick | mode guided";; esac
-  need jq; state_init
-  sset '.mode = $v' "$1"; mark_done setup-type
-  [ "$1" = quick ] && mark_done welcome   # quick setup skips the welcome's curl and diagram
-  emit "{\"mode\":$(js "$1")}"
-}
-
 # ---------- passport login: the user signs in; login sets up this machine and offers a Proxy ----------
 plain() { sed -E $'s/\x1b\\[[0-9;]*[A-Za-z]//g' | tr -d '\r' | redact; }   # CLI output for the agent: no colour, no secrets
 cmd_login() {
@@ -377,14 +376,21 @@ cmd_login() {
 login_check() {
   need passport jq; state_init
   local who mode team owner status='' code=1 daemon=false
-  who=$(passport whoami --json 2>/dev/null) \
-    || { emit "{\"signedIn\":false,\"proxy\":$(js "$(proxy_owner)")}" user "Not signed in yet. Run passport login in your own terminal tab" "passport login"; exit 2; }
+  if ! who=$(passport whoami --json 2>/dev/null); then
+    # No client certificate. Signed in with no certificate: login stopped after sign-in (a member whose
+    # team has no Proxy, no Proxy started, a team Proxy that isn't ready). Not signed in: login didn't finish.
+    local authed=false
+    grep -qE '^[[:space:]]*org[[:space:]]+org_' <<<"$(passport auth status 2>/dev/null)" && authed=true
+    $authed && mark_done signup
+    emit "{\"signedIn\":$authed,\"setUp\":false,\"proxy\":$(js "$(proxy_owner)")}" user "$($authed && echo 'Signed in, but passport login did not finish setting up this machine. Ask the user what it printed last.' || echo 'Not signed in yet. Ask the user what passport login printed.')" "passport login"
+    exit 2
+  fi
   mode=$(printf '%s' "$who" | jq -r '.mode // "user"'); team=$(printf '%s' "$who" | jq -r '.teamName // .teamId // empty')
   owner=$(proxy_owner)
   if [ "$owner" = cli ]; then status=$(passport proxy status 2>&1 | plain | tail -12); code=${PIPESTATUS[0]}; fi
   passport daemon status --json 2>/dev/null | jq -e '.running == true' >/dev/null 2>&1 && daemon=true
-  mark_done login
-  emit "{\"signedIn\":true,\"mode\":$(js "$mode"),\"team\":$(js "$team"),\"proxy\":$(js "$owner"),\"proxyStatus\":$(js "$status"),\"proxyStatusOk\":$([ "$code" = 0 ] && echo true || echo false),\"daemonRunning\":$daemon,\"os\":$(js "$(uname -s)")}"
+  mark_done signup; mark_done login
+  emit "{\"signedIn\":true,\"setUp\":true,\"mode\":$(js "$mode"),\"team\":$(js "$team"),\"proxy\":$(js "$owner"),\"proxyStatus\":$(js "$status"),\"proxyStatusOk\":$([ "$code" = 0 ] && echo true || echo false),\"daemonRunning\":$daemon,\"os\":$(js "$(uname -s)")}"
 }
 
 # ---------- verify: passport proxy test, then the user's own call ----------
@@ -785,7 +791,6 @@ usage() {
   cat <<EOF
 passport-onboard — agent-side helper for the passport-setup skill (the user never runs it)
   status [--line]      where setup stands; --line prints the progress line
-  mode quick|guided    the user's choice at the start: quick setup, or learn how it works as we go
   mark <stage>         record a stage the user finished ($STAGES)
   doctor               machine check: OS, Docker, curl, jq, the Passport CLI, signed in or not
   login check          after the user's passport login: signed in, managed or not, this machine's Proxy
@@ -804,7 +809,6 @@ EOF
 
 case ${1:-} in
   status) shift; cmd_status "$@";;
-  mode) shift; cmd_mode "$@";;
   mark) shift; cmd_mark "$@";;
   doctor) cmd_doctor;;
   login) shift; cmd_login "$@";;

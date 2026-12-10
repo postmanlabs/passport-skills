@@ -5,6 +5,15 @@ marked as such; it isn't a test.
 
 ## 0.6.0, login-first (2026-12-10, macOS): not run end to end
 
+**Simplified flow (same day).** Setup is now three steps with no
+quick-or-guided choice: sign up (the `origin=agent` link, whose page sends
+the user back to the agent), one command that installs the CLI and runs
+`passport login` (`doctor`'s `loginCmd`), and `call verify`. Run: the CI
+smoke test with `passport` off PATH (`loginCmd` is the installer plus login
+there), `doctor` and `login check` against CLI 0.9.15 on macOS. `login
+check`'s `setUp: false` with `signedIn: true` (read from `passport auth
+status`) was not run against a real member or a declined Proxy offer.
+
 **The login-first path was not run end to end.** No `passport login` with
 the Proxy offer, no `passport proxy up` and no `passport proxy test` ran
 through the skill: the rule for this work was never to run a real `proxy up`

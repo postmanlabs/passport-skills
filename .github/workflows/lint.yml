@@ -19,12 +19,11 @@ jobs:
         run: |
           export PASSPORT_ONBOARD_HOME="$(mktemp -d)" PASSPORT_ONBOARD_PREFIX=citest
           S="$SKILL/scripts/passport-onboard"
-          "$S" status | jq -e '.ok and .data.next == "setup-type"'
-          [ "$("$S" status --line)" = "[---] Step 1 of 3, Get ready · next: Choose your setup" ]
-          "$S" mode guided | jq -e '.data.mode == "guided"'
-          [ "$("$S" status --line)" = "[---] Step 1 of 3, Get ready · next: How Passport works" ]
-          "$S" mode quick | jq -e '.data.mode == "quick"'
-          "$S" status | jq -e '.data.mode == "quick" and .data.next == "machine-check"'
+          "$S" status | jq -e '.ok and .data.next == "signup"'
+          [ "$("$S" status --line)" = "[---] Step 1 of 3, Sign up · next: Create your account" ]
+          "$S" mark signup | jq -e '.data.marked == "signup"'
+          [ "$("$S" status --line)" = "[#--] Step 2 of 3, Sign in · next: Install the CLI and sign in" ]
+          "$S" doctor | jq -e '(.data.loginCmd | endswith("passport login")) and (.data.links.signup | contains("origin=agent"))'
           "$S" handson plan | jq -e '.data.objects[3].path == "/public/v1/*"'
           "$S" own plan --name stripe --host api.stripe.com --method get --path '/v1/*' --header Authorization --scheme Bearer \
             | jq -e '.data.objects[3].method == "GET" and (.data.saveCmd | contains("docker exec -i -e VAULT_TOKEN"))'
@@ -32,7 +31,7 @@ jobs:
           set +e
           "$S" own plan --name passport-proxy-local-e2e --host a --path /x --header h >/dev/null; [ $? -eq 1 ] || exit 1
           "$S" mark nope >/dev/null; [ $? -eq 1 ] || exit 1
-          "$S" mode fast >/dev/null; [ $? -eq 1 ] || exit 1
+          "$S" mode quick >/dev/null; [ $? -eq 1 ] || exit 1   # gone: no quick-or-guided choice
           "$S" proxy prepare >/dev/null; [ $? -eq 1 ] || exit 1   # gone: passport login runs the Proxy now
           "$S" key check > key.json; [ $? -eq 2 ] || exit 1
           jq -e '.data.saved == false and (.data.saveKeyCmd | contains("api-key.env"))' key.json || exit 1
@@ -46,7 +45,7 @@ jobs:
           jq '.done = ["setup-type","welcome","machine-check","account","vault","proxy","demo","cli"]' \
             "$PASSPORT_ONBOARD_HOME/state.json" > s.json && mv s.json "$PASSPORT_ONBOARD_HOME/state.json"
           "$S" status >/dev/null
-          jq -e '.done | index("login") and index("verify")' "$PASSPORT_ONBOARD_HOME/state.json"
+          jq -e '.done | index("signup") and index("login") and index("verify")' "$PASSPORT_ONBOARD_HOME/state.json"
       - name: JSON validity
         run: |
           jq empty .claude-plugin/plugin.json .claude-plugin/marketplace.json \
