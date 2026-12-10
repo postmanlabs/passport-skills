@@ -144,7 +144,7 @@ think the task needs: that would be an agent granting itself a credential.
 
 - **`passport request`** for anything you send yourself:
   `passport request -X POST -H 'Authorization: Bearer {{vault:<id>}}' -- https://api.example.com/v1/x`.
-  The `--` keeps the URL from being read as one more header.
+  Before a first write with a new reference: concepts.md, "Check before you send".
 - **Code and other tools** go through the CLI's daemon (`HTTPS_PROXY`), in a
   shell started after `passport login`. Call the real upstream host; the Proxy
   isn't a base URL.

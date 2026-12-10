@@ -31,6 +31,7 @@ docs are the source of truth.
 6. Always state every request ID verbatim in the answer, for the user's
    Passport Admin.
 7. For earlier requests and local health, see **Logs commands** and **Doctor
-   command** in the docs.
+   command** in the docs. To check the same request again without calling
+   the API, see `references/concepts.md`, "Check before you send".
 
 Don't guess, and don't try credentials directly.

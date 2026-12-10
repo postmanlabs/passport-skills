@@ -160,6 +160,19 @@ no network, an API error during the hands-on check, a non-JSON reply, and an
 expired CLI sign-in mid-call, each reported as a clear error; `status`
 resuming, and noticing a stopped Secret Vault and a signed-out CLI.
 
+2026-12-07 · a Passport CLI 0.9.10 build of the `--dry-run` change, on Linux,
+with the beta Proxy:
+
+- `passport request -H` takes one header per `-H` (since 0.9.6). A quoted
+  header without `-H` in front, after the URL, was dropped without a
+  warning and not sent.
+- `passport doctor request --dry-run` printed `Dry run  yes, Passport stopped
+  before the API` with the Proxy's `204`.
+- The same secret reference in `X-My-Key` and `Authorization`, with a grant
+  that allows it only in `Authorization`: `Dry run  yes`, `204`, the reference
+  listed as passed through with reason `out-of-location`, a `warn` verdict and
+  exit 1. The output doesn't say which header was wrong.
+
 2026-11-24 · Passport CLI 0.9.5 on macOS:
 
 - `passport request -H` takes every value up to the next option: a URL right
@@ -181,6 +194,13 @@ With Proxy v0.14.0 against production: a real registration and everything
 after it: `passport login` finding the Proxy, `demo apply/verify`,
 `handson check/verify/finish`, the console showing those requests, resume
 after a reboot. The Secret Vault (HashiCorp) and the Proxy on Linux Docker.
+
+## Read in source, not run (CLI `--dry-run` change, 2026-12-07)
+
+- When the Proxy ignores the dry-run, `passport doctor request --dry-run`
+  prints `Dry run  not supported, the request was sent`, a `fail` verdict for
+  the Admin, and exits non-zero: the request reached the API. `--json`
+  reports `dryRun` as `true`, `false` or `null` (not requested or not sent).
 
 ## Read in source, not run (Proxy v0.13.0 audit log, 2026-11-25)
 
