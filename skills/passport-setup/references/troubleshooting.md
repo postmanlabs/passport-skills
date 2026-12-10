@@ -98,8 +98,9 @@ with them as its admin.
 | `doctor` `data.proxy` is `cli` | `passport proxy up` ran here before. Login uses it; nothing to do. A second `proxy up` changes nothing. |
 | `data.proxy` is `skill` | An older setup of this skill: **Coming back to an older setup**. |
 | `data.proxy` is `other`, or `passport proxy up` says `passport-proxy` exists and isn't ours | A container with that name that neither made. The user renames or removes it. |
-| The team's Proxy runs elsewhere (hosted, Kubernetes, another machine) | Login uses it: no Proxy on this machine. `login check` shows `proxy: none` and `setUp: true`. Passport is set up; skip Verify. |
-| The Proxy was set up on another machine with `passport proxy up` | It works only while that machine runs. To move it here, the user deletes it at `<app>/access-proxies`, then runs `passport proxy up` here. Vault References made for it need making again. |
+| The team's Proxy is deployed (hosted, Kubernetes) | Login uses it: no Proxy on this machine. `login check` shows `proxy: none`, `setUp: true`, `localProxyFiles: false`. Passport is set up; skip Verify. |
+| The team's Proxy was set up on another machine with `passport proxy up` | It listens only on that machine, so it never works from this one: `passport proxy test` and calls fail here. To run it here, the user deletes it at `<app>/access-proxies`, then runs `passport proxy up` here. Vault References made for it need making again. For a team, deploy a Proxy instead: `<PASSPORT_DOCS_DEPLOY_URL>`. |
+| `~/.passport/proxy/` exists, but no Proxy container runs (`login check`: `localProxyFiles` true) | The Proxy on this machine is stopped: Docker stopped, or the containers were removed. Docker running, the user runs `passport proxy up`: it starts what is stopped. |
 
 ## passport proxy up
 

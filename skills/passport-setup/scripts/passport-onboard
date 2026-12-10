@@ -390,7 +390,9 @@ login_check() {
   if [ "$owner" = cli ]; then status=$(passport proxy status 2>&1 | plain | tail -12); code=${PIPESTATUS[0]}; fi
   passport daemon status --json 2>/dev/null | jq -e '.running == true' >/dev/null 2>&1 && daemon=true
   mark_done signup; mark_done login
-  emit "{\"signedIn\":true,\"setUp\":true,\"mode\":$(js "$mode"),\"team\":$(js "$team"),\"proxy\":$(js "$owner"),\"proxyStatus\":$(js "$status"),\"proxyStatusOk\":$([ "$code" = 0 ] && echo true || echo false),\"daemonRunning\":$daemon,\"os\":$(js "$(uname -s)")}"
+  # passport proxy up ran here once (its files exist), but no Proxy container runs: stopped, not elsewhere.
+  local localhome=false; [ -d "$CLI_HOME" ] && localhome=true
+  emit "{\"signedIn\":true,\"setUp\":true,\"localProxyFiles\":$localhome,\"proxyRunning\":$(running "$PROXY_C" && echo true || echo false),\"mode\":$(js "$mode"),\"team\":$(js "$team"),\"proxy\":$(js "$owner"),\"proxyStatus\":$(js "$status"),\"proxyStatusOk\":$([ "$code" = 0 ] && echo true || echo false),\"daemonRunning\":$daemon,\"os\":$(js "$(uname -s)")}"
 }
 
 # ---------- verify: passport proxy test, then the user's own call ----------

@@ -91,18 +91,24 @@ If the user says the signup failed or the page showed something else:
      ```
 
      **Tell me when it says it started."** Then `login check` again.
-   - `data.proxy` is `cli`: Passport is set up. Go on to Verify straight
-     away, in the same turn, with no message between.
+   - `data.proxy` is `cli` and `proxyRunning` true: Passport is set up. Go
+     on to Verify straight away, in the same turn, with no message between.
+   - `proxyRunning` false with `data.proxy` `cli`, or `data.proxy` `none`
+     with `localProxyFiles` true: the Proxy on this machine is stopped. Say
+     **"Your Proxy on this machine isn't running. Start Docker if it's
+     stopped, then run `passport proxy up` in your terminal. It starts what
+     is stopped and changes nothing else. Tell me when it says your Proxy is
+     live."** Then `login check` again.
    - `setUp: false`: login didn't finish. Ask what it printed last, and
      follow `troubleshooting.md`, "passport login". `signedIn: true` with it
      most often means a member of a team with no Proxy, or the Proxy
      question answered `n`.
-   - `mode` is `managed`, or `data.proxy` is `none` with `setUp: true`: the
-     team's Proxy runs elsewhere, and this machine uses it. Passport is set
+   - `mode` is `managed`, or `data.proxy` is `none` with `setUp: true` and
+     `localProxyFiles` false: the team's Proxy runs elsewhere, and this machine uses it. Passport is set
      up: skip Verify, say so in one line, and show **Where to go from here**.
    - `data.proxy` is `skill`: an older setup that still works;
      `troubleshooting.md`, "Coming back to an older setup". Go on to Verify.
-   - `data.proxy` `cli` with `data.proxyStatusOk` false: say in one line what
+   - `data.proxy` `cli`, `proxyRunning` true, `data.proxyStatusOk` false: say in one line what
      `data.proxyStatus` reports, and its fix, before Verify.
 
 ## 3. Verify — the agent
@@ -140,14 +146,20 @@ When an option is done, end that message with the list again.
 
 - **Add your own API**: follow **Secure your own API** below.
 - **How Passport works**: follow **How Passport works** below.
-- **Invite your team**: one message, then the list. **"To invite your
-  team, open `<PASSPORT_APP_URL>/org/members` and click *Invite*. Members
-  ask for access in the app, and you approve it. Each of them installs the
-  CLI and runs `passport login`, as you did; they use your Proxy, so they
-  don't run one. Your Proxy runs on this machine, so it works only while this
-  machine is on. For a team, run it in your own cloud or cluster:
-  `<PASSPORT_DOCS_DEPLOY_URL>`. Then make it the default at
-  `<PASSPORT_APP_URL>/access-proxies`."**
+- **Invite your team**: one message, then the list. **"Your Proxy runs on
+  this machine and listens only on this machine, so your team can't use it.
+  For a team:**
+
+  **1. Run the Proxy in your own cloud or cluster:
+  `<PASSPORT_DOCS_DEPLOY_URL>`.**
+  **2. Make it your team's default Proxy at
+  `<PASSPORT_APP_URL>/access-proxies`.**
+  **3. Invite your team at `<PASSPORT_APP_URL>/org/members`: click *Invite
+  people*. Each of them installs the CLI and runs `passport login`, and
+  asks for access in the app; you approve it.**
+
+  **Vault References are made for one Proxy, so make them again for the new
+  one."**
 - **Let your agent call the Passport API**: follow **Secure your Passport
   API key** below.
 - **Done for now**: if `data.extras.setupKeyInFile` is true, say **"Your
