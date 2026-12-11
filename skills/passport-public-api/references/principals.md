@@ -110,6 +110,8 @@ couldn't fetch the issuer's keys; retry, and read `keys.error` on
 
 Both kinds call through the Proxy with their own secret references, read from
 `passport whoami --json` on their host as in `references/concepts.md`,
-"Invariants". A person's secret references don't work for a principal, and
+"Invariants". With a key, its owner or an admin reads the same ones from
+`GET /public/v1/principals/{principalId}/access`, as
+`data.resources[].secrets[].secretReference`. A person's secret references don't work for a principal, and
 personal secrets aren't available to one. The Proxy swaps the reference on the
 way out, so the workload never holds the value.
