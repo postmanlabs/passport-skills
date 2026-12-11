@@ -3,6 +3,44 @@
 The single record of what was run, where and when. Static reading of source is
 marked as such; it isn't a test.
 
+## 0.6.0, login-first (2026-12-10, macOS): not run end to end
+
+**Simplified flow (same day).** Setup is now three steps with no
+quick-or-guided choice: sign up (the `origin=agent` link, whose page sends
+the user back to the agent), one command that installs the CLI and runs
+`passport login` (`doctor`'s `loginCmd`), and `call verify`. Run: the CI
+smoke test with `passport` off PATH (`loginCmd` is the installer plus login
+there), `doctor` and `login check` against CLI 0.9.15 on macOS. `login
+check`'s `setUp: false` with `signedIn: true` (read from `passport auth
+status`) was not run against a real member or a declined Proxy offer.
+
+**The login-first path was not run end to end.** No `passport login` with
+the Proxy offer, no `passport proxy up` and no `passport proxy test` ran
+through the skill: the rule for this work was never to run a real `proxy up`
+or `proxy down` on the developer's Mac. The flow comes from reading the CLI's
+source on `origin/main` (3fd6d164, after v0.9.15): `login-proxy-offer.ts`,
+`setup.ts` (`runPassportPostLogin`), `setup-findings.ts`, `proxy/*.ts`.
+
+Run, on macOS 26 with CLI 0.9.15 and a Proxy that `passport proxy up` had
+made earlier:
+- The CI smoke test, with the new `key check`, `legacy remove`, `proxy
+  prepare` (now an unknown command) and the 0.5 state-file migration, run
+  with `passport` off PATH, as on the CI runner.
+- `doctor` and `login check` against the real CLI (read-only): signed in,
+  `data.proxy` `cli`, `passport proxy status` read back as text.
+- `call verify` with a stub `passport` that prints `proxy test`'s success
+  lines: the curl and the secret reference parsed, colour codes stripped; a
+  failing stub gives `proxy_test_failed` with the lines in `error.logs`; no
+  Proxy gives `no_local_proxy`.
+- shellcheck 0.12: only the existing SC2337 warnings remain (the `grep -q`
+  pipes in `own plan` and `vault store-cmd`).
+
+Not run: the offer's Y, n and no-terminal answers; a member; a new signup
+with no team; `call plan` and `call check` against the CLI's audit log;
+`legacy remove` on a real 0.5 setup and the move to the CLI's Proxy; the
+extras (`own`, `handson`) against the CLI's Secret Vault and its
+`~/.passport/proxy/vault/root-token`; Linux.
+
 ## Third run (2026-12-01, test build 0.5.2, Linux)
 
 The same container, reset, with a new signup on production, Sonnet 5.5.

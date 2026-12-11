@@ -63,8 +63,6 @@ The Proxy checks every link before it swaps the secret reference for the real va
     '.allowedApiRefs[$ep][]? | select(.name == $n) | .secretReference'
   ```
 
-  Anything else in `{{vault:…}}` passes through unchanged and surfaces as a
-  401 from the upstream API.
 - **The Proxy replaces only the `{{vault:…}}` text.**
   `Authorization: Bearer {{vault:<id>}}` arrives as `Bearer <secret>`.
 - **A Vault Reference stores a path relative to the `secret/` mount**
@@ -80,10 +78,11 @@ The Proxy checks every link before it swaps the secret reference for the real va
   `{var}` in the middle matches one segment; the host must match exactly.
 - **Endpoint create checks inline `secrets` against existing References**, so
   create the Vault Reference before the Endpoint that sends it.
-- **After any grant change, run `passport refresh`, then read the secret reference
-  again.** The certificate lists the Endpoints granted when it was issued, and a
-  new Access Grant comes with new secret references. Code that keeps a secret reference needs
-  the new one once its grant is renewed; tell the user when you write such code.
+- **After an Admin approves access, run `passport refresh` once, then read the
+  secret reference again.** The certificate lists the Endpoints granted when it
+  was issued, and a new Access Grant comes with new secret references. Code that
+  keeps a secret reference needs the new one once its grant is renewed; tell the
+  user when you write such code.
 - **Never read `~/.passport/passportrc`.** It holds
   live CLI tokens.
 - **Never approve your own Access Request.** Approval is the user's decision;
@@ -96,16 +95,18 @@ The Proxy checks every link before it swaps the secret reference for the real va
 | `ca.pem` | `PASSPORT_PROXY_PRIVATE_KEY_PATH` | Private key. The Proxy derives its CA from it, signs client certificates and re-signs destination certificates. |
 | `ref.pem` | `PASSPORT_PROXY_REFERENCE_PRIVATE_KEY_PATH` | Private key that decrypts Vault References. Its public half is sent to Passport Cloud at registration. |
 
-Both are made once with `openssl genrsa` and required: the Proxy refuses to
-start without either. Never regenerate `ref.pem`.
+`passport proxy up` makes both once, in `~/.passport/proxy/keys/`; both are
+required, and the Proxy refuses to start without either. Never regenerate
+`ref.pem`.
 
 ## Secret Vault (HashiCorp) in this setup
 
-- Persistent: secrets live on a Docker volume and survive restarts. The
-  container unlocks itself at start.
-- The Proxy and the Secret Vault (HashiCorp) UI both use the root token (`VAULT_TOKEN` in
-  `~/.passport/onboarding/proxy.env`). In production, the Proxy gets its own
-  read-only token and people sign in as themselves.
+- `passport proxy up` starts it (container `passport-vault`) beside the Proxy.
+  Secrets live on a Docker volume and survive restarts; after a restart it
+  can come back locked, and `passport proxy up` unlocks it.
+- The Proxy uses the root token (`VAULT_TOKEN` in `~/.passport/proxy/proxy.env`;
+  the token itself in `~/.passport/proxy/vault/root-token`). In production, the
+  Proxy gets its own read-only token and people sign in as themselves.
 - `VAULT_ADDR` and `VAULT_TOKEN` are HashiCorp's own variable names, not
   `PASSPORT_PROXY_`-prefixed.
 
@@ -122,24 +123,14 @@ start without either. Never regenerate `ref.pem`.
 - **Node's built-in `fetch` ignores `HTTPS_PROXY`** unless run with
   `--use-env-proxy` or `NODE_USE_ENV_PROXY=1`; otherwise the literal
   `{{vault:…}}` goes straight to the upstream.
-- **The daemon only routes external hosts.** `NO_PROXY` covers localhost,
-  private IP ranges, `.local`, `.internal` and the Passport hosts; requests to
-  those go direct and unsubstituted. Use `passport request` for them.
+- **Some hosts skip the Proxy.** Hosts in `NO_PROXY`, and hosts that a
+  `passport routing` rule bypasses, go direct, so their `{{vault:…}}` text
+  isn't swapped. Use `passport request` for them.
 - **Certificates last about five minutes.** Don't cache `passport whoami`
   output within a task.
 - **Trusting the CA:** `passport ca install` (macOS; needs the user's
   password) adds the Proxy's CA to the System keychain for tools that ignore
   env variables. Linux has no `ca install`.
-
-## Errors that look like auth problems
-
-- A `502` with an `x-passport-proxy-error` header is the Proxy refusing, not the
-  upstream failing; read that header and `x-passport-proxy-refs` first.
-- A `401` from the upstream, in order of likelihood: the grant is pending or
-  expired; the request didn't go through the Proxy; the token is a Vault
-  Reference's ID or name instead of your secret reference, or a secret reference from an earlier
-  grant; the Reference points at a missing Secret Vault path or a secret without
-  the key `value`; the credential belongs in a different slot.
 
 ## The demo API
 

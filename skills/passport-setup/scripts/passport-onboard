@@ -13,22 +13,29 @@ SKILL_DIR=$(cd "$(dirname "$0")/.." && pwd)
 
 ONB=${PASSPORT_ONBOARD_HOME:-$HOME/.passport/onboarding}
 P=${PASSPORT_ONBOARD_PREFIX:-passport}   # Docker name prefix; tests override it
-VAULT_C=$P-vault PROXY_C=$P-proxy NET=$P-net VOL=$P-vault-data
-LABEL=com.postman.passport-onboarding
+VAULT_C=$P-vault PROXY_C=$P-proxy
+# `passport proxy up` (CLI 0.9.14+) runs the Proxy and the Secret Vault; its files are in CLI_HOME.
+# Setups from skill 0.5 and older ran them with this skill's label, files in $ONB.
+CLI_HOME=${PASSPORT_PROXY_HOME:-$HOME/.passport/proxy}
+LABEL_CLI=ai.usepassport.cli LABEL_SKILL=com.postman.passport-onboarding
 STATE=$ONB/state.json
 API_BODY=$ONB/.api-body
 trap 'rm -f "$API_BODY" "$API_BODY.status"' EXIT   # the last API reply: needed only while the command runs
 API_STATUS=000 PROXY_ERR='' CLI_REAUTH=''
 SAMPLE_KEY=sdfdsfdsfsdfdfsdfds
-DEMO_NS=passport-proxy-local-e2e
+DEMO_NS="Passport demo"   # made by passport proxy test, with the Vault Reference demo
 HANDSON_NS=passport-api
 HANDSON_SECRET=passport-api-key   # the Vault Reference
 HANDSON_PATH=passport/api-key      # its secret, under secret/
-DEMO_RG="Passport demo API" HANDSON_RG="Passport public API"   # a Resource Group is named for its API
+HANDSON_RG="Passport public API"   # a Resource Group is named for its API
 API_HOST=${PASSPORT_API_URL#https://}; API_HOST=${API_HOST%%/*}
-# The setup itself, in order. Securing the Passport API key and rotating it (handson) are optional
-# extras after it, so they aren't on the progress line.
-STAGES="welcome setup-type machine-check account vault proxy demo cli"
+# The setup itself, in order. The extras (own API, the Passport API for agents, rotation) come after
+# it, so they aren't on the progress line.
+# signup: the user has a Passport account. login: the user ran the install-and-login command (signed in,
+# and the Proxy is live). verify: passport proxy test passed.
+STAGES="signup login verify"
+# The three steps the user sees. Setup is done once login has a live Proxy; step 3 verifies it.
+STEPS="Sign up:signup|Sign in:login|Verify:verify"
 STAGE=status
 
 # ---------- output ----------
@@ -36,6 +43,7 @@ js() { local s=${1//\\/\\\\}; s=${s//\"/\\\"}; s=${s//$'\n'/\\n}; s=${s//$'\t'/\
 emit() { # data-json [who say run]
   local data=${1:-}; [ -n "$data" ] || data='{}'
   printf '{"ok":true,"stage":%s,"data":%s' "$(js "$STAGE")" "$data"
+  [ -s "$STATE" ] && printf ',"line":%s' "$(js "$(progress_line)")"   # copy this as the message's first line
   [ $# -ge 2 ] && printf ',"next":{"who":%s,"say":%s,"run":%s}' "$(js "$2")" "$(js "${3:-}")" "$(js "${4:-}")"
   printf '}\n'
 }
@@ -47,9 +55,7 @@ die() { # exit-code code hint [logs]
 need() { local t; for t in "$@"; do command -v "$t" >/dev/null 2>&1 || die 3 missing_tool "$t is not installed. Run: passport-onboard doctor"; done; }
 stage_name() {
   case $1 in
-    welcome) echo Welcome;; setup-type) echo "Choose your setup";; machine-check) echo "Check prerequisites";;
-    account) echo "Sign in to the app";; vault) echo "Start the Secret Vault";; proxy) echo "Deploy the Proxy";;
-    demo) echo "Register the sample API";; cli) echo "Sign in and call it with a secret reference";;
+    signup) echo "Create your account";; login) echo "Install the CLI and sign in";; verify) echo "Check it works";;
     *) return 1;;
   esac
 }
@@ -76,44 +82,37 @@ env_set() { # file key value — replaces the KEY= line, keeps comments and ever
     && chmod 600 "$tmp" && mv "$tmp" "$1"
 }
 # The commands the user runs in their own terminal to save a secret without showing it (stages.md,
-# Deploy the Proxy). Each prints where to get the secret, then waits for the paste, so the user runs
+# the extras). Each prints where to get the secret, then waits for the paste, so the user runs
 # it first and copies the secret once. printf, not read -p: zsh's read -p means a coprocess.
 # Hints repeat them, so a rerun never needs the stage copy.
 API_KEY_PASTE_CMD="(umask 077; printf 'Open $PASSPORT_APP_URL/me/api-keys, create an API key, copy it, and paste it here (it stays hidden): '; read -rs k; echo; [ -n \"\$k\" ] && printf 'PASSPORT_API_KEY=%s\\n' \"\$k\" > ~/.passport/onboarding/api-key.env && echo 'Saved to ~/.passport/onboarding/api-key.env.' || echo 'Nothing saved. Run this again.')"
-# The second writes the app's two lines to proxy-enrollment.env, as it can't edit proxy.env in
-# place with shell built-ins alone. proxy start moves them into proxy.env, then deletes it.
-ENROLL_PASTE_CMD="(umask 077; printf 'Open $PASSPORT_APP_URL/access-proxies, create a Proxy Configuration, copy its two lines with the copy button, and paste them here (they stay hidden): '; read -rs a; read -rs b; echo; printf '%s\\n%s\\n' \"\$a\" \"\$b\" > ~/.passport/onboarding/proxy-enrollment.env && echo 'Saved to ~/.passport/onboarding/proxy-enrollment.env. They move into proxy.env when the Proxy starts.')"
 # A secret straight into the Secret Vault (HashiCorp), through its container: no vault CLI needed on
 # the machine, no file. The root token goes by name (-e VAULT_TOKEN), so it stays out of docker's argv.
 store_cmd() { # path-under-secret/ prompt (no single quotes)
-  printf "(printf '%s (it stays hidden): '; read -rs v; echo; [ -n \"\$v\" ] && printf %%s \"\$v\" | VAULT_TOKEN=\"\$(cat ~/.passport/onboarding/vault/root-token)\" docker exec -i -e VAULT_TOKEN %s vault kv put -mount=secret '%s' value=- >/dev/null && echo 'Saved to the Secret Vault (HashiCorp), at secret/%s.' || echo 'Nothing saved. Run this again.')" "$2" "$VAULT_C" "$1" "$1"
+  printf "(printf '%s (it stays hidden): '; read -rs v; echo; [ -n \"\$v\" ] && printf %%s \"\$v\" | VAULT_TOKEN=\"\$(cat %s/vault/root-token)\" docker exec -i -e VAULT_TOKEN %s vault kv put -mount=secret '%s' value=- >/dev/null && echo 'Saved to the Secret Vault (HashiCorp), at secret/%s.' || echo 'Nothing saved. Run this again.')" "$2" "$(home_disp)" "$VAULT_C" "$1" "$1"
 }
-merge_enrollment() {
-  local s=$ONB/proxy-enrollment.env id tok
-  [ -e "$s" ] || return 0
-  id=$(env_get "$s" PASSPORT_PROXY_ID); tok=$(env_get "$s" PASSPORT_PROXY_TOKEN)
-  rm -f "$s"
-  [ -n "$id" ] && [ -n "$tok" ] || die 2 enrollment_paste_bad "The paste didn't hold both lines, PASSPORT_PROXY_ID=… and PASSPORT_PROXY_TOKEN=…. Copy them again with the copy button in the app, then rerun: $ENROLL_PASTE_CMD"
-  env_set "$ONB/proxy.env" PASSPORT_PROXY_ID "$id" && env_set "$ONB/proxy.env" PASSPORT_PROXY_TOKEN "$tok"
-}
-
 # ---------- small checks ----------
 port_busy() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
-# System resolver, as the CLI uses it (curl resolves *.localhost on its own, so it can't tell).
-resolves() { ping -c 1 "$1" 2>&1 | head -1 | grep -q '127\.0\.0\.1'; }
 version_lt() { [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -t. -k1,1n -k2,2n -k3,3n | head -1)" = "$1" ]; }
-ours() { [ "$(docker inspect -f "{{index .Config.Labels \"$LABEL\"}}" "$1" 2>/dev/null)" = 1 ]; }
-exists() { docker inspect "$1" >/dev/null 2>&1; }
+labelled() { [ "$(docker inspect -f "{{index .Config.Labels \"$2\"}}" "$1" 2>/dev/null)" = 1 ]; }  # container label
 running() { [ "$(docker inspect -f '{{.State.Running}}' "$1" 2>/dev/null)" = true ]; }
-vexec() { VAULT_TOKEN=$(cat "$ONB/vault/root-token" 2>/dev/null) docker exec -e VAULT_TOKEN "$VAULT_C" vault "$@"; }
+# Who runs this machine's Proxy: cli (passport proxy up), skill (this skill, 0.5 and older), other, or none.
+proxy_owner() {
+  command -v docker >/dev/null 2>&1 && docker inspect "$PROXY_C" >/dev/null 2>&1 || { echo none; return; }
+  if labelled "$PROXY_C" "$LABEL_CLI"; then echo cli
+  elif labelled "$PROXY_C" "$LABEL_SKILL"; then echo skill
+  else echo other; fi
+}
+# The folder with the Proxy's files: vault/root-token, audit/audit.jsonl, proxy.env.
+proxy_home() { [ "$(proxy_owner)" = skill ] && echo "$ONB" || echo "$CLI_HOME"; }
+home_disp() { local h; h=$(proxy_home); case $h in "$HOME"/*) printf '~%s' "${h#"$HOME"}";; *) printf '%s' "$h";; esac; }
+vexec() { VAULT_TOKEN=$(cat "$(proxy_home)/vault/root-token" 2>/dev/null) docker exec -e VAULT_TOKEN "$VAULT_C" vault "$@"; }
 vault_ok() { running "$VAULT_C" && docker exec "$VAULT_C" vault status >/dev/null 2>&1; }
-proxy_ok() { running "$PROXY_C"; }   # registration itself is checked with Passport Cloud in proxy start
-restarts() { docker inspect -f '{{.RestartCount}}' "$1" 2>/dev/null || echo 0; }
+VAULT_DOWN_HINT="The Secret Vault (HashiCorp) isn't running or is locked. Ask the user to run passport proxy up in their own terminal: it starts and unlocks it, and changes nothing else."
 redact() { # log lines for the agent: secret-looking values hidden, control characters dropped so the JSON stays valid
   tr -d '\000-\010\013-\037' | sed -E -e 's/([Bb]earer )[^[:space:]",]+/\1[hidden]/g' \
     -e 's/(([Tt]oken|TOKEN|[Ss]ecret|SECRET|[Pp]assword|PASSWORD|[Aa]pi_?[Kk]ey|API_KEY)[^=:]{0,20}[=:][[:space:]]*"?)[^[:space:]",]+/\1[hidden]/g'
 }
-vault_ui() { local hp; hp=$(docker port "$VAULT_C" 8200/tcp 2>/dev/null | head -1); [ -n "$hp" ] && echo "http://127.0.0.1:${hp##*:}/ui"; }
 
 # ---------- public API ----------
 # Before hands-on: the bootstrap key from api-key.env. After hands-on: through the
@@ -164,7 +163,7 @@ via_proxy() { # METHOD URL BODY HEADER
 # newest request that carried this secret reference (null if none yet). The Proxy appends one OTLP JSON line
 # per request to audit/audit.jsonl, after it has replied, so give it a few seconds.
 audit_events() { # secret reference → one JSON line per audit event that carried it, oldest first
-  local f=$ONB/audit/audit.jsonl
+  local f; f=$(proxy_home)/audit/audit.jsonl
   [ -s "$f" ] || return 0
   jq -c --arg p "$1" '.resourceLogs[]?.scopeLogs[]?.logRecords[]?
     | (reduce .attributes[]? as $kv ({}; .[$kv.key] = ($kv.value.stringValue // $kv.value.intValue // [$kv.value.arrayValue.values[]?.stringValue]))) as $a
@@ -172,13 +171,14 @@ audit_events() { # secret reference → one JSON line per audit event that carri
     | {requestId: $a["passport.request_id"], outcome: $a["passport.outcome"],
        originStatus: ($a["http.response.status_code"] // null | tonumber? // null)}' "$f" 2>/dev/null
 }
+console_url() { local m; m=$(env_get "$(proxy_home)/proxy.env" PASSPORT_PROXY_PUBLIC_MANAGEMENT_URL); printf '%s/console' "${m:-http://localhost:8081}"; }
 console_view() { # secret reference
   local ev='' i
   for i in 1 2 3 4 5; do
     ev=$(audit_events "$1" | tail -1)
     [ -n "$ev" ] && break; sleep 1
   done
-  printf '{"url":%s,"event":%s}' "$(js "$(env_get "$ONB/proxy.env" PASSPORT_PROXY_PUBLIC_MANAGEMENT_URL)/console")" "${ev:-null}"
+  printf '{"url":%s,"event":%s}' "$(js "$(console_url)")" "${ev:-null}"
 }
 # The last call's status, also when api() ran inside $(…).
 api_status() { cat "$API_BODY.status" 2>/dev/null || echo 000; }
@@ -209,34 +209,52 @@ active_grant() { # NS RG EP → grant id covering the Endpoint
 }
 
 # ---------- commands ----------
+# Sets PL_NEXT, PL_DONE (JSON list), PL_N and PL_TEXT: what's done (checked against Docker and the CLI),
+# the next stage, and the progress line, which counts the three steps, not the stages.
+progress_calc() {
+  local s bar='' part rest=$STEPS step_no=0 step_name='' steps=0 i=0
+  PL_NEXT='' PL_DONE='' PL_N=0
+  for s in $STAGES; do
+    if is_done "$s" && live_ok "$s"; then
+      PL_N=$((PL_N + 1)); PL_DONE="$PL_DONE${PL_DONE:+,}$(js "$s")"
+    elif [ -z "$PL_NEXT" ]; then PL_NEXT=$s; fi
+  done
+  while [ -n "$rest" ]; do
+    part=${rest%%|*}; [ "$part" = "$rest" ] && rest='' || rest=${rest#*|}
+    steps=$((steps + 1))
+    if [ -n "$PL_NEXT" ] && [ "$step_no" -eq 0 ]; then
+      case " ${part#*:} " in *" $PL_NEXT "*) step_no=$steps; step_name=${part%%:*};; esac
+    fi
+  done
+  while [ $i -lt "$steps" ]; do i=$((i + 1)); if [ -z "$PL_NEXT" ] || [ $i -lt "$step_no" ]; then bar="$bar#"; else bar="$bar-"; fi; done
+  if [ -n "$PL_NEXT" ]; then PL_TEXT="[$bar] Step $step_no of $steps, $step_name · next: $(stage_name "$PL_NEXT")"
+  else PL_TEXT="[$bar] Passport is set up and verified"; fi
+}
+progress_line() { progress_calc; printf '%s' "$PL_TEXT"; }
+
 cmd_status() {
-  local os line=false s next='' done_list='' n=0 total=0 bar=''
+  local os line=false
   [ "${1:-}" = --line ] && line=true
   os=$(uname -s)
   case $os in Darwin|Linux) ;; *) die 3 unsupported_os "Passport setup supports macOS and Linux. Windows isn't supported yet.";; esac
   need jq
   state_init
-  for s in $STAGES; do
-    total=$((total + 1))
-    if is_done "$s" && live_ok "$s"; then
-      n=$((n + 1)); done_list="$done_list${done_list:+,}$(js "$s")"
-    elif [ -z "$next" ]; then next=$s; fi
-  done
-  local i=0 line_text
-  while [ $i -lt "$total" ]; do i=$((i + 1)); if [ $i -le "$n" ]; then bar="$bar#"; else bar="$bar-"; fi; done
-  local label=''; [ -n "$next" ] && label=$(stage_name "$next")
-  [ -n "$next" ] && line_text="[$bar] $n/$total done · next: $label" || line_text="[$bar] $total/$total done · Passport is set up"
+  # A state file from skill 0.5 or older: its proxy and cli stages are now login and verify.
+  is_done proxy && ! is_done login && mark_done login
+  is_done cli && ! is_done verify && mark_done verify
+  # Setups from 0.6.0 and older had no signup stage; anyone who got past their first stage has an account.
+  { is_done login || is_done machine-check || is_done welcome; } && ! is_done signup && mark_done signup
+  progress_calc
+  local line_text=$PL_TEXT next=$PL_NEXT done_list=$PL_DONE n=$PL_N
   if $line; then printf '%s\n' "$line_text"; return 0; fi
   # The optional extras after setup: where each stands, so a resumed session offers only what's left.
   local extras
   extras="{\"ownApi\":$([ -n "$(sget .own.grant)" ] && echo true || echo false),\"keySecured\":$([ "$(sget .handson.verified)" = true ] && echo true || echo false),\"keyRotated\":$([ "$(sget .handson.rotated)" = true ] && echo true || echo false),\"setupKeyInFile\":$([ -n "$(env_get "$ONB/api-key.env" PASSPORT_API_KEY)" ] && echo true || echo false)}"
-  emit "{\"os\":$(js "$os"),\"done\":[${done_list}],\"next\":$(js "$next"),\"resume\":$([ "$n" -gt 0 ] && echo true || echo false),\"line\":$(js "$line_text"),\"extras\":$extras,\"skillVersion\":$(js "${PASSPORT_SKILLS_VERSION:-}")}"
+  emit "{\"os\":$(js "$os"),\"done\":[${done_list}],\"next\":$(js "$next"),\"resume\":$([ "$n" -gt 0 ] && echo true || echo false),\"line\":$(js "$line_text"),\"extras\":$extras,\"skillVersion\":$(js "${PASSPORT_SKILLS_VERSION:-}"),\"docsUrl\":$(js "${PASSPORT_DOCS_URL:-}")}"
 }
 live_ok() { # stage — reality wins over state.json for the parts that can break
   case $1 in
-    vault) vault_ok;;
-    proxy) proxy_ok;;
-    cli) passport whoami >/dev/null 2>&1;;
+    login) passport whoami >/dev/null 2>&1;;
     *) return 0;;
   esac
 }
@@ -249,7 +267,7 @@ cmd_mark() { # stage
 }
 
 cmd_doctor() {
-  STAGE=machine-check
+  STAGE=signup
   local os rows='' blocking=false t fix v n p
   os=$(uname -s)
   row() { # tool purpose status [fix]
@@ -266,108 +284,76 @@ cmd_doctor() {
   }
   case $os in Darwin|Linux) ;; *) die 3 unsupported_os "Passport setup supports macOS and Linux. Windows isn't supported yet.";; esac
   if ! command -v docker >/dev/null 2>&1; then
-    row docker "Runs the Secret Vault (HashiCorp) and the Proxy on this machine" missing "Install Docker Desktop, OrbStack or Colima (macOS) or Docker Engine (Linux): https://docs.docker.com/get-docker/"
+    row docker "Runs the Proxy and the Secret Vault (HashiCorp) on this machine, for passport login to start" missing "Install Docker Desktop, OrbStack or Colima (macOS) or Docker Engine (Linux): https://docs.docker.com/get-docker/"
   elif ! docker info >/dev/null 2>&1; then
-    row docker "Runs the Secret Vault (HashiCorp) and the Proxy on this machine" not-running "Start Docker (Docker Desktop, OrbStack or Colima), then check again"
-  else row docker "Runs the Secret Vault (HashiCorp) and the Proxy on this machine" ok; fi
-  for t in curl jq openssl; do
+    row docker "Runs the Proxy and the Secret Vault (HashiCorp) on this machine, for passport login to start" not-running "Start Docker (Docker Desktop, OrbStack or Colima), then check again"
+  else row docker "Runs the Proxy and the Secret Vault (HashiCorp) on this machine, for passport login to start" ok; fi
+  for t in curl jq; do
     case $t in
-      curl) p="Calls the Passport API and downloads the CLI";;
-      jq) p="Reads the Passport API's JSON replies";;
-      openssl) p="Creates the Proxy's two private keys: one signs your client certificate, one decrypts Vault References";;
+      curl) p="Downloads the Passport CLI and calls the Passport API";;
+      jq) p="Reads the Passport CLI's and API's JSON replies";;
     esac
     if command -v "$t" >/dev/null 2>&1; then row "$t" "$p" ok; else row "$t" "$p" missing "$(pkg "$t")"; fi
   done
+  # Not needed for setup; troubleshooting.md uses it to compare the Proxy's CA when a call fails.
+  if command -v openssl >/dev/null 2>&1; then row openssl "Checks the Proxy's certificate if a call fails" ok
+  else row openssl "Checks the Proxy's certificate if a call fails (optional)" info "$(pkg openssl)"; fi
   fix="curl -fsSL \"$PASSPORT_CLI_INSTALLER\" | sh   (you run it; it asks for your password)"
   if command -v passport >/dev/null 2>&1; then
     v=$(passport --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)
     if [ -z "$v" ] || version_lt "$v" "$PASSPORT_CLI_MIN_VERSION"; then
-      row "Passport CLI" "Signs you in and sends requests through the Proxy" outdated "Needs $PASSPORT_CLI_MIN_VERSION or newer (found ${v:-unknown}). Update: $fix"
-    else row "Passport CLI" "Signs you in and sends requests through the Proxy" ok; fi
+      row "Passport CLI" "Signs you in, starts the Proxy and sends requests through it" outdated "Needs $PASSPORT_CLI_MIN_VERSION or newer (found ${v:-unknown}). Update: $fix"
+    else row "Passport CLI" "Signs you in, starts the Proxy and sends requests through it" ok; fi
     if command -v npm >/dev/null 2>&1 && npm ls -g @postman/postman-passport >/dev/null 2>&1; then
       row "Passport CLI (npm)" "Old community edition of the CLI; conflicts with the real one" conflict "npm uninstall -g @postman/postman-passport"
     fi
     n=$(type -a passport 2>/dev/null | sort -u | wc -l | tr -d ' ')
     [ "$n" -gt 1 ] && row "Passport CLI (PATH)" "More than one passport on PATH; the first one runs" info "$(type -a passport | sort -u | tr '\n' ';')"
   else
-    row "Passport CLI" "Signs you in and sends requests through the Proxy" missing "$fix"
+    row "Passport CLI" "Signs you in, starts the Proxy and sends requests through it" missing "$fix"
   fi
+  local signed=false owner; owner=$(proxy_owner)
+  command -v passport >/dev/null 2>&1 && passport whoami >/dev/null 2>&1 && signed=true
+  [ "$owner" = skill ] && row "Proxy (older setup)" "This skill started the Proxy before passport login could; it still works" info "stages.md, Coming back"
+  [ "$owner" = other ] && row "Proxy container" "A container named $PROXY_C that neither passport proxy up nor this skill made" in-use "Rename or remove it yourself, then check again"
   for t in 8443 8081; do
     if port_busy "$t" && ! running "$PROXY_C"; then row "port $t" "The Proxy listens here" in-use "Stop whatever uses 127.0.0.1:$t, then check again"; fi
   done
   # Environment checks get a row only when they fail; the table is about tools.
   t=$(curl -s -m 15 -o /dev/null -w '%{http_code}' "$PASSPORT_API_URL/llms.txt" 2>/dev/null)
   [ "$t" = 200 ] || row "Passport Cloud" "Holds your rules" unreachable "Can't reach $PASSPORT_API_URL (got ${t:-no reply}). Check your network or VPN."
-  if command -v jq >/dev/null 2>&1 && ! $blocking; then state_init; mark_done machine-check; fi
   local links # the next stage's links, so the agent has nothing to look up before it writes
   links="{\"signup\":$(js "$PASSPORT_APP_URL/signup?design=next&origin=agent"),\"app\":$(js "$PASSPORT_APP_URL")}"
-  if $blocking; then emit "{\"ready\":false,\"checks\":[$rows],\"links\":$links}" user "Some tools are missing or need attention" "passport-onboard doctor"
-  else emit "{\"ready\":true,\"checks\":[$rows],\"links\":$links}"; fi
+  # The one command the user runs for step 2: install (or update) the CLI, then sign in.
+  local install=true cmd
+  if command -v passport >/dev/null 2>&1; then
+    v=$(passport --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)
+    [ -n "$v" ] && ! version_lt "$v" "$PASSPORT_CLI_MIN_VERSION" && install=false
+  fi
+  if $install; then cmd="curl -fsSL $PASSPORT_CLI_INSTALLER | sh && passport login"; else cmd="passport login"; fi
+  $signed && command -v jq >/dev/null 2>&1 && { state_init; mark_done signup; }
+  local more; more="\"signedIn\":$signed,\"proxy\":$(js "$owner"),\"os\":$(js "$os"),\"cliInstalled\":$($install && echo false || echo true),\"loginCmd\":$(js "$cmd")"
+  if $blocking; then emit "{\"ready\":false,\"checks\":[$rows],\"links\":$links,$more}" user "Some tools are missing or need attention" "passport-onboard doctor"
+  else emit "{\"ready\":true,\"checks\":[$rows],\"links\":$links,$more}"; fi
 }
 
 cmd_vault() {
   STAGE=vault
   case ${1:-} in
-    up) shift; vault_up "$@";;
     check) shift; vault_check "$@";;
     store-cmd) # the command the user runs to put a secret at secret/<path>, without the vault CLI
       local path=${2:-}; path=${path#secret/}; path=${path#data/}
       printf '%s' "$path" | grep -Eq '^[A-Za-z0-9._/-]+$' || die 1 bad_input "Give the path under secret/, like stripe/api-key"
       emit "{\"path\":$(js "secret/$path"),\"saveCmd\":$(js "$(store_cmd "$path" "Paste the secret for $path")")}";;
-    *) die 1 usage "passport-onboard vault up | vault check <path> | vault store-cmd <path>";;
+    *) die 1 usage "passport-onboard vault check <path> | vault store-cmd <path>";;
   esac
-}
-vault_up() {
-  need docker jq; state_init
-  local status init key i
-  mkdir -p "$ONB/vault/config" "$ONB/vault/unseal"; chmod 700 "$ONB/vault" "$ONB/vault/unseal"
-  cp "$SKILL_DIR/templates/vault.hcl" "$SKILL_DIR/templates/vault-start.sh" "$ONB/vault/config/"
-  docker network inspect "$NET" >/dev/null 2>&1 || docker network create --label "$LABEL=1" "$NET" >/dev/null || die 1 docker_network "Couldn't create Docker network $NET"
-  docker volume inspect "$VOL" >/dev/null 2>&1 || docker volume create --label "$LABEL=1" "$VOL" >/dev/null || die 1 docker_volume "Couldn't create Docker volume $VOL"
-  if exists "$VAULT_C"; then
-    ours "$VAULT_C" || die 3 name_taken "A container named $VAULT_C exists and wasn't made by this skill. Rename or remove it yourself, then rerun."
-    running "$VAULT_C" || docker start "$VAULT_C" >/dev/null || die 1 vault_start "docker start $VAULT_C failed"
-  else
-    vault_run 127.0.0.1:8200:8200 || { docker rm -f "$VAULT_C" >/dev/null 2>&1; vault_run 127.0.0.1::8200; } \
-      || die 1 vault_start "Couldn't start the Secret Vault (HashiCorp). Check: docker logs $VAULT_C"
-  fi
-  for i in $(seq 1 60); do
-    status=$(docker exec "$VAULT_C" vault status -format=json 2>/dev/null) && break
-    [ -n "$status" ] && break
-    sleep 1
-  done
-  # Our own container: stop it so its restart policy doesn't loop on a broken start.
-  [ -n "$status" ] || { docker stop "$VAULT_C" >/dev/null 2>&1; die 1 vault_not_ready "The Secret Vault (HashiCorp) didn't answer within 60 s; stopped it. Check: docker logs $VAULT_C"; }
-  init=$(printf '%s' "$status" | jq -r .initialized)
-  if [ "$init" != true ]; then
-    init=$(docker exec "$VAULT_C" vault operator init -key-shares=1 -key-threshold=1 -format=json) || die 1 vault_init "vault operator init failed"
-    (umask 077
-     printf '%s' "$init" | jq -r '.unseal_keys_b64[0]' > "$ONB/vault/unseal/unseal-key"
-     printf '%s' "$init" | jq -r '.root_token' > "$ONB/vault/root-token")
-  fi
-  if ! docker exec "$VAULT_C" vault status >/dev/null 2>&1; then
-    key=$(cat "$ONB/vault/unseal/unseal-key" 2>/dev/null) || die 3 vault_key_missing "The Secret Vault (HashiCorp) is locked and its unseal key is gone from $ONB/vault/unseal. See troubleshooting.md, 'Secret Vault (HashiCorp) data lost'."
-    docker exec "$VAULT_C" vault operator unseal "$key" >/dev/null || die 1 vault_unseal "Couldn't unlock the Secret Vault (HashiCorp)"
-  fi
-  vexec secrets list -format=json 2>/dev/null | jq -e 'has("secret/")' >/dev/null \
-    || vexec secrets enable -path=secret kv-v2 >/dev/null || die 1 vault_kv "Couldn't enable the secret/ store"
-  vexec kv get secret/demo-api-key >/dev/null 2>&1 \
-    || vexec kv put secret/demo-api-key value="$SAMPLE_KEY" >/dev/null || die 1 vault_seed "Couldn't store the demo secret"
-  [ -s "$ONB/proxy.env" ] && env_set "$ONB/proxy.env" VAULT_TOKEN "$(cat "$ONB/vault/root-token")"
-  mark_done vault
-  emit "{\"container\":$(js "$VAULT_C"),\"ui\":$(js "$(vault_ui)"),\"demoSecret\":\"secret/demo-api-key\",\"rootTokenFile\":$(js "$ONB/vault/root-token")}"
-}
-vault_run() { # host-port mapping
-  docker run -d --name "$VAULT_C" --label "$LABEL=1" --network "$NET" --restart unless-stopped \
-    -p "$1" -v "$VOL:/vault/file" -v "$ONB/vault/config:/vault/config:ro" -v "$ONB/vault/unseal:/vault/unseal:ro" \
-    -e VAULT_ADDR=http://127.0.0.1:8200 --entrypoint /bin/sh "$PASSPORT_VAULT_IMAGE" /vault/config/vault-start.sh >/dev/null 2>&1
 }
 vault_check() { # path under secret/ — reports presence of the key "value", never the value
   local path=${1:-}
   [ -n "$path" ] || die 1 usage "passport-onboard vault check <path>"
-  vault_ok || die 3 vault_down "The Secret Vault (HashiCorp) isn't running. Run: passport-onboard vault up"
+  vault_ok || die 3 vault_down "$VAULT_DOWN_HINT"
   if ! vexec kv metadata get "secret/$path" >/dev/null 2>&1; then
-    emit "{\"path\":$(js "secret/$path"),\"exists\":false,\"hasValue\":false,\"ui\":$(js "$(vault_ui)")}" user "No secret at secret/$path yet"; exit 2
+    emit "{\"path\":$(js "secret/$path"),\"exists\":false,\"hasValue\":false}" user "No secret at secret/$path yet"; exit 2
   fi
   if vexec kv get -format=json "secret/$path" 2>/dev/null | jq -e '(.data.data.value // "") | length > 0' >/dev/null; then
     emit "{\"path\":$(js "secret/$path"),\"exists\":true,\"hasValue\":true}"
@@ -376,192 +362,89 @@ vault_check() { # path under secret/ — reports presence of the key "value", ne
   fi
 }
 
-cmd_proxy() {
-  STAGE=proxy
+# ---------- passport login: the user signs in; login sets up this machine and offers a Proxy ----------
+plain() { sed -E $'s/\x1b\\[[0-9;]*[A-Za-z]//g' | tr -d '\r' | redact; }   # CLI output for the agent: no colour, no secrets
+cmd_login() {
+  STAGE=login
   case ${1:-} in
-    prepare) proxy_prepare;;
-    start) proxy_start;;
-    *) die 1 usage "passport-onboard proxy prepare | proxy start";;
+    check) login_check;;
+    *) die 1 usage "passport-onboard login check";;
   esac
 }
-proxy_urls() { # sets PUB_URL MGMT_URL from free ports and *.localhost resolution
-  if { running "$PROXY_C" || { ! port_busy 443 && ! port_busy 80; }; } && resolves passport-proxy.localhost && resolves passport-management.localhost; then
-    PUB_URL=https://passport-proxy.localhost MGMT_URL=http://passport-management.localhost
-  else
-    PUB_URL=https://localhost:8443 MGMT_URL=http://localhost:8081
+# Signed in (whoami works only once setup gave this machine a client certificate), the mode (user, or
+# managed by MDM), who runs this machine's Proxy, `passport proxy status` as printed, and the daemon.
+login_check() {
+  need passport jq; state_init
+  local who mode team owner status='' code=1 daemon=false
+  if ! who=$(passport whoami --json 2>/dev/null); then
+    # No client certificate. Signed in with no certificate: login stopped after sign-in (a member whose
+    # team has no Proxy, no Proxy started, a team Proxy that isn't ready). Not signed in: login didn't finish.
+    local authed=false
+    grep -qE '^[[:space:]]*org[[:space:]]+org_' <<<"$(passport auth status 2>/dev/null)" && authed=true
+    $authed && mark_done signup
+    emit "{\"signedIn\":$authed,\"setUp\":false,\"proxy\":$(js "$(proxy_owner)")}" user "$($authed && echo 'Signed in, but passport login did not finish setting up this machine. Ask the user what it printed last.' || echo 'Not signed in yet. Ask the user what passport login printed.')" "passport login"
+    exit 2
   fi
-}
-proxy_prepare() {
-  need openssl jq; state_init
-  [ -s "$ONB/vault/root-token" ] || die 3 vault_first "Set up the Secret Vault (HashiCorp) first: passport-onboard vault up"
-  (umask 077; mkdir -p "$ONB/keys" "$ONB/audit"
-   [ -s "$ONB/keys/ca.pem" ] || openssl genrsa -out "$ONB/keys/ca.pem" 2048 2>/dev/null
-   [ -s "$ONB/keys/ref.pem" ] || openssl genrsa -out "$ONB/keys/ref.pem" 2048 2>/dev/null) \
-    || die 1 keygen "openssl couldn't create the Proxy's keys"
-  [ -s "$ONB/api-key.env" ] || (umask 077; cp "$SKILL_DIR/templates/api-key.env.tmpl" "$ONB/api-key.env")
-  [ -s "$ONB/proxy.env" ] || (umask 077; cp "$SKILL_DIR/templates/proxy.env.tmpl" "$ONB/proxy.env")
-  chmod 600 "$ONB/api-key.env" "$ONB/proxy.env"
-  proxy_urls
-  env_set "$ONB/proxy.env" PASSPORT_PROXY_PUBLIC_URL "$PUB_URL"
-  env_set "$ONB/proxy.env" PASSPORT_PROXY_PUBLIC_MANAGEMENT_URL "$MGMT_URL"
-  env_set "$ONB/proxy.env" PASSPORT_PROXY_JWKS_URL "$PASSPORT_JWKS_URL"
-  env_set "$ONB/proxy.env" VAULT_ADDR "http://$VAULT_C:8200"
-  env_set "$ONB/proxy.env" VAULT_TOKEN "$(cat "$ONB/vault/root-token")"
-  # Console sign-in (older proxy.env files lack it); never overwrite a value the user set.
-  grep -q '^PASSPORT_PROXY_CONSOLE_USER=' "$ONB/proxy.env" || env_set "$ONB/proxy.env" PASSPORT_PROXY_CONSOLE_USER admin
-  grep -q '^PASSPORT_PROXY_CONSOLE_PASSWORD_HASH=' "$ONB/proxy.env" || env_set "$ONB/proxy.env" PASSPORT_PROXY_CONSOLE_PASSWORD_HASH "$(sed -n 's/^PASSPORT_PROXY_CONSOLE_PASSWORD_HASH=//p' "$SKILL_DIR/templates/proxy.env.tmpl")"
-  [ -n "$(sget .teamId)" ] && env_set "$ONB/proxy.env" PASSPORT_PROXY_ALLOWED_TEAM_IDS "$(sget .teamId)"
-  emit "{\"apiKeyFile\":$(js "$ONB/api-key.env"),\"proxyEnvFile\":$(js "$ONB/proxy.env"),\"proxyUrl\":$(js "$PUB_URL"),\"apiKeyFilled\":$([ -n "$(env_get "$ONB/api-key.env" PASSPORT_API_KEY)" ] && echo true || echo false),\"proxyIdFilled\":$([ -n "$(env_get "$ONB/proxy.env" PASSPORT_PROXY_ID)" ] && echo true || echo false),\"proxyTokenFilled\":$([ -n "$(env_get "$ONB/proxy.env" PASSPORT_PROXY_TOKEN)" ] && echo true || echo false),\"saveKeyCmd\":$(js "$API_KEY_PASTE_CMD"),\"saveProxyCmd\":$(js "$ENROLL_PASTE_CMD")}"
+  mode=$(printf '%s' "$who" | jq -r '.mode // "user"'); team=$(printf '%s' "$who" | jq -r '.teamName // .teamId // empty')
+  owner=$(proxy_owner)
+  if [ "$owner" = cli ]; then status=$(passport proxy status 2>&1 | plain | tail -12); code=${PIPESTATUS[0]}; fi
+  passport daemon status --json 2>/dev/null | jq -e '.running == true' >/dev/null 2>&1 && daemon=true
+  mark_done signup; mark_done login
+  # passport proxy up ran here once (its files exist), but no Proxy container runs: stopped, not elsewhere.
+  local localhome=false; [ -d "$CLI_HOME" ] && localhome=true
+  emit "{\"signedIn\":true,\"setUp\":true,\"localProxyFiles\":$localhome,\"proxyRunning\":$(running "$PROXY_C" && echo true || echo false),\"mode\":$(js "$mode"),\"team\":$(js "$team"),\"proxy\":$(js "$owner"),\"proxyStatus\":$(js "$status"),\"proxyStatusOk\":$([ "$code" = 0 ] && echo true || echo false),\"daemonRunning\":$daemon,\"os\":$(js "$(uname -s)")}"
 }
 
-cmd_key() {
-  STAGE=proxy
-  case ${1:-} in
-    check) key_check;;
-    *) die 1 usage "passport-onboard key check";;
-  esac
-}
-key_check() {
-  need curl jq; state_init
-  [ -s "$ONB/api-key.env" ] || die 3 prepare_first "Run: passport-onboard proxy prepare"
-  [ -n "$(env_get "$ONB/api-key.env" PASSPORT_API_KEY)" ] || die 2 key_empty "PASSPORT_API_KEY in $ONB/api-key.env is still empty. Copy the key again, then run in your own terminal and paste it: $API_KEY_PASTE_CMD"
-  case $(env_get "$ONB/api-key.env" PASSPORT_API_KEY) in
-    *[[:space:]]*|*'('*|*';'*) die 2 key_not_a_key "What was saved isn't an API key: it has spaces or shell characters, so the clipboard probably held something else, such as the save command. Copy the key again from $PASSPORT_APP_URL/me/api-keys, then run in your own terminal and paste it: $API_KEY_PASTE_CMD";;
-  esac
-  api GET /public/v1/me
-  case $API_STATUS in
-    200)
-      local team role pid
-      team=$(jq -r '.data.teamId // empty' "$API_BODY"); role=$(jq -r '.data.role // empty' "$API_BODY")
-      [ -n "$team" ] || die 1 me_shape "GET /public/v1/me returned no teamId"
-      [ "$role" = admin ] || die 3 not_admin "This API key belongs to a team member, not an admin. Create the key as a team admin, or sign up fresh with a new team."
-      sset '.teamId = $v' "$team"
-      [ -s "$ONB/proxy.env" ] && env_set "$ONB/proxy.env" PASSPORT_PROXY_ALLOWED_TEAM_IDS "$team"
-      mark_done account
-      api GET /public/v1/proxies
-      if [ "$API_STATUS" = 200 ]; then
-        [ -s "$ONB/proxy.env" ] && merge_enrollment
-        pid=$(env_get "$ONB/proxy.env" PASSPORT_PROXY_ID)
-        if jq -e --arg id "$pid" '[.data[]? | select(.id != $id)] | length > 0' "$API_BODY" >/dev/null; then
-          die 2 other_proxy_configuration "Your team already has a Proxy Configuration that isn't the one in proxy.env. If you just created it, save its two lines first: $ENROLL_PASTE_CMD Otherwise delete it in the app ($PASSPORT_APP_URL/access-proxies), then continue. The skill never deletes it."
-        fi
-        emit "{\"teamId\":$(js "$team"),\"admin\":true,\"proxyListChecked\":true}"
-      else
-        emit "{\"teamId\":$(js "$team"),\"admin\":true,\"proxyListChecked\":false,\"note\":$(js "Couldn't list Proxy Configurations (HTTP $API_STATUS); check Proxy Configuration in the app instead")}"
-      fi;;
-    401|403) die 2 key_rejected "Passport Cloud rejected the API key in $ONB/api-key.env ($API_STATUS). Create a fresh key at $PASSPORT_APP_URL/me/api-keys, then run in your own terminal and paste it: $API_KEY_PASTE_CMD";;
-    *) die 1 api_error "GET /public/v1/me returned $API_STATUS. $(api_err)";;
-  esac
-}
-
-proxy_start() {
-  need docker jq
-  local f=$ONB/proxy.env sha i ports
-  [ -s "$f" ] || die 3 prepare_first "Run: passport-onboard proxy prepare"
-  merge_enrollment
-  # The app copies both lines at once; pasted next to the template's empty ones, each key would appear twice.
-  for i in PASSPORT_PROXY_ID PASSPORT_PROXY_TOKEN; do
-    [ "$(grep -c "^$i=" "$f")" -le 1 ] || die 2 proxy_env_duplicate "$f has more than one $i line. Keep the line with the value you pasted, delete the other, and save."
-  done
-  [ -n "$(env_get "$f" PASSPORT_PROXY_ID)" ] || die 2 proxy_id_empty "PASSPORT_PROXY_ID in $f is still empty"
-  [ -n "$(env_get "$f" PASSPORT_PROXY_TOKEN)" ] || die 2 proxy_token_empty "PASSPORT_PROXY_TOKEN in $f is still empty"
-  # Its own CA name, so a machine that trusts several Passport CAs never mixes them up (with one
-  # shared name, Apple curl can pick the wrong CA). Only on a Proxy that hasn't come up yet: a new
-  # name is a new CA, which would break every trust already installed for the old one.
-  if [ -z "$(env_get "$f" PASSPORT_PROXY_CA_COMMON_NAME)" ] && ! is_done proxy; then
-    local cn; cn="passport-proxy-$(env_get "$f" PASSPORT_PROXY_ID)"
-    case $cn in *[!A-Za-z0-9._-]*) ;; *) [ ${#cn} -le 64 ] && env_set "$f" PASSPORT_PROXY_CA_COMMON_NAME "$cn";; esac
-  fi
-  [ -n "$(env_get "$f" PASSPORT_PROXY_ALLOWED_TEAM_IDS)" ] || die 3 team_unknown "Team ID not known yet. Run: passport-onboard key check"
-  vault_ok || die 3 vault_down "The Secret Vault (HashiCorp) isn't running. Run: passport-onboard vault up"
-  env_set "$f" PASSPORT_PROXY_HEARTBEAT_ENABLED true   # older proxy.env files lack it; without it the Proxy never registers
-  sha=$(openssl dgst -sha256 "$f" | awk '{print $NF}')
-  if exists "$PROXY_C"; then
-    ours "$PROXY_C" || die 3 name_taken "A container named $PROXY_C exists and wasn't made by this skill. Rename or remove it yourself, then rerun."
-    if [ "$(docker inspect -f "{{index .Config.Labels \"$LABEL.env\"}}" "$PROXY_C")" = "$sha" ]; then
-      running "$PROXY_C" || docker start "$PROXY_C" >/dev/null || die 1 proxy_start "docker start $PROXY_C failed"
-    else
-      docker rm -f "$PROXY_C" >/dev/null   # our own container, recreated so it reads the edited env file
-    fi
-  fi
-  if ! exists "$PROXY_C"; then
-    # Pull first; a local copy is the offline fallback.
-    docker pull -q "$PASSPORT_PROXY_IMAGE" >/dev/null 2>&1 || docker image inspect "$PASSPORT_PROXY_IMAGE" >/dev/null 2>&1 || die 1 image_pull "Couldn't download the Proxy image $PASSPORT_PROXY_IMAGE. See troubleshooting.md, 'Proxy image'."
-    ports=(-p 127.0.0.1:8443:8443 -p 127.0.0.1:8081:8081)
-    [ "$(env_get "$f" PASSPORT_PROXY_PUBLIC_URL)" = https://passport-proxy.localhost ] && ports+=(-p 127.0.0.1:443:8443 -p 127.0.0.1:80:8081)
-    docker run -d --name "$PROXY_C" --label "$LABEL=1" --label "$LABEL.env=$sha" --network "$NET" \
-      --restart unless-stopped --user "$(id -u):$(id -g)" "${ports[@]}" \
-      -v "$ONB/keys:/keys:ro" -v "$ONB/audit:/audit" --env-file "$f" "$PASSPORT_PROXY_IMAGE" >/dev/null 2>&1 \
-      || die 1 proxy_run "docker run failed for the Proxy. Check ports 8443/8081 (and 443/80) are free."
-  fi
-  # Proof of registration is Passport Cloud's status for this Proxy ID, never a log line: log
-  # wording changes with the Proxy. The logs go back to the agent to read when it isn't healthy.
-  local pid r0 cloud=null logs
-  pid=$(env_get "$f" PASSPORT_PROXY_ID); r0=$(restarts "$PROXY_C")
-  for i in $(seq 1 18); do   # about 90 s: enrollment, then the first heartbeat
-    { running "$PROXY_C" && [ "$(restarts "$PROXY_C")" = "$r0" ]; } || break   # exited, or the restart policy is looping
-    api GET /public/v1/proxies
-    if [ "$API_STATUS" = 200 ]; then
-      cloud=$(jq -c --arg id "$pid" '[.data[]? | select(.id == $id) | .status][0] // null' "$API_BODY" 2>/dev/null) || cloud=null
-      [ "$cloud" = '"healthy"' ] && break
-    else
-      cloud=unknown; [ "$i" -ge 6 ] && break   # can't ask Passport Cloud: give the Proxy 30 s, then hand over the logs
-    fi
-    sleep 5
-  done
-  logs=$(docker logs --tail 30 "$PROXY_C" 2>&1 | redact)
-  if ! running "$PROXY_C" || [ "$(restarts "$PROXY_C")" != "$r0" ]; then
-    docker stop "$PROXY_C" >/dev/null 2>&1   # our own container: stop the restart loop until the fix is in
-    die 1 proxy_crashed "The Proxy stopped or keeps restarting. Its last log lines are in error.logs." "$logs"
-  fi
-  case $cloud in
-    '"healthy"'|unknown) ;;
-    null) die 2 proxy_not_found "Passport Cloud has no Proxy Configuration with the PASSPORT_PROXY_ID in $f. Copy its two lines again from $PASSPORT_APP_URL/access-proxies and save them with: $ENROLL_PASTE_CMD" "$logs";;
-    '"setup_expired"') die 2 proxy_setup_expired "The enrollment token expired or was revoked. Create a new one on the Proxy Configuration page ($PASSPORT_APP_URL/access-proxies) and save it again with: $ENROLL_PASTE_CMD" "$logs";;
-    '"disabled"') die 2 proxy_disabled "This Proxy Configuration is disabled in the app. Enable it at $PASSPORT_APP_URL/access-proxies, then rerun." "$logs";;
-    *) die 2 proxy_not_healthy "Passport Cloud reports the Proxy as $cloud after 90 s. Its last log lines are in error.logs." "$logs";;
-  esac
-  mark_done proxy
-  [ "$cloud" = unknown ] && cloud=null
-  emit "{\"container\":$(js "$PROXY_C"),\"proxyId\":$(js "$pid"),\"registered\":$([ "$cloud" = '"healthy"' ] && echo true || echo null),\"proxyUrl\":$(js "$(env_get "$f" PASSPORT_PROXY_PUBLIC_URL)"),\"consoleUrl\":$(js "$(env_get "$f" PASSPORT_PROXY_PUBLIC_MANAGEMENT_URL)/console"),\"consoleUser\":$(js "$(env_get "$f" PASSPORT_PROXY_CONSOLE_USER)"),\"cloudStatus\":$cloud$([ "$cloud" = null ] && printf ',"logs":%s' "$(js "$logs")")}"
-}
-
-cmd_cli() {
-  STAGE=cli
-  case ${1:-} in
-    check)
-      need passport jq; state_init
-      passport whoami >/dev/null 2>&1 || { emit '{"signedIn":false}' user "Not signed in yet. Run passport login in your own terminal tab" "passport login"; exit 2; }
-      local daemon=false
-      passport daemon status --json 2>/dev/null | jq -e '.running == true' >/dev/null 2>&1 && daemon=true
-      emit "{\"signedIn\":true,\"daemonRunning\":$daemon,\"os\":$(js "$(uname -s)")}";;
-    *) die 1 usage "passport-onboard cli check";;
-  esac
-}
-
-# ---------- the user's own call: before (key in hand) and after (pointer) ----------
+# ---------- verify: passport proxy test, then the user's own call ----------
 SHELLENV_CMD='eval "$(passport daemon shellenv)"'
 BEFORE_CMD="curl -s -H 'x-demo-api-key: $SAMPLE_KEY' https://$PASSPORT_DEMO_API_HOST/"
 cmd_call() {
-  STAGE=cli
+  STAGE=verify
   need passport jq; state_init
   case ${1:-} in
+    verify) call_verify;;
     plan) call_plan;;
     check) call_check;;
-    verify) call_verify;;
-    *) die 1 usage "passport-onboard call plan | call check | call verify";;
+    *) die 1 usage "passport-onboard call verify | call plan | call check";;
   esac
 }
-demo_pointer() { # refreshes the certificate, then prints the user's secret reference for the demo Endpoint
-  [ -n "$(sget .demo.grant)" ] || die 3 demo_first "Run: passport-onboard demo apply"
-  passport whoami >/dev/null 2>&1 || die 2 cli_signed_out "The Passport CLI isn't signed in. Run passport login in your own terminal tab."
-  passport refresh >/dev/null 2>&1 || die 1 refresh_failed "passport refresh failed. Is the CLI signed in? Run: passport login"
-  local ref; ref=$(pointer "GET $PASSPORT_DEMO_API_HOST/" demo)
-  [ -n "$ref" ] || die 1 no_pointer "Your client certificate has no secret reference for GET $PASSPORT_DEMO_API_HOST/ yet. Check the Access Grant is active in the app ($PASSPORT_APP_URL), then rerun."
-  printf '%s' "$ref"
+# The agent runs passport proxy test: it makes the demo API's objects (Namespace "Passport demo"), stores
+# the demo key in the Secret Vault, renews the client certificate and calls the demo API through the
+# daemon. Exit 0 = the Proxy swapped in the real key.
+call_verify() {
+  local out rc curl ref
+  [ "$(proxy_owner)" = none ] && die 3 no_local_proxy "No Proxy runs on this machine, so passport proxy test has nothing to test. If your team's Proxy runs elsewhere, Passport works through it: skip the test. To run one here: the user runs passport proxy up in their own terminal."
+  [ "$(proxy_owner)" = skill ] && { legacy_verify; return; }
+  out=$(passport proxy test 2>&1 | plain); rc=${PIPESTATUS[0]}
+  [ "$rc" -eq 0 ] || die 1 proxy_test_failed "passport proxy test failed. Its last lines are in error.logs: tell the user what it says and the step it gives. See troubleshooting.md." "$(printf '%s\n' "$out" | tail -15)"
+  curl=$(printf '%s\n' "$out" | grep -oE "curl -s [^\`]*\{\{vault:[^}]+\}\}[^\`]*" | head -1 | sed 's/[[:space:]]*$//')
+  ref=$(printf '%s' "$curl" | grep -oE '\{\{vault:[^}]+\}\}' | head -1 | sed 's/^{{vault://; s/}}$//')
+  [ -n "$ref" ] || ref=$(pointer "GET $PASSPORT_DEMO_API_HOST/" demo)
+  [ -n "$curl" ] || [ -z "$ref" ] || curl="curl -s https://$PASSPORT_DEMO_API_HOST/ -H 'x-demo-api-key: {{vault:$ref}}'"
+  mark_done verify
+  sset '.call.pointer = $v' "$ref"
+  sleep 2; sset '.call.seen = ($v | tonumber)' "$(audit_events "$ref" | wc -l | tr -d ' ')"   # so call check waits for the user's own call
+  emit "{\"pass\":true,\"pointer\":$(js "$ref"),\"after\":$(js "$curl"),\"before\":$(js "$BEFORE_CMD"),\"shellenv\":$(js "$SHELLENV_CMD"),\"expected\":$(js '{"status":"authenticated","key":"sdfds**************","key_length":19}'),\"namespace\":$(js "$DEMO_NS"),\"consoleUrl\":$(js "$(console_url)"),\"os\":$(js "$(uname -s)"),\"output\":$(js "$(printf '%s\n' "$out" | tail -12)")}"
 }
-call_plan() {
-  local ref rc; ref=$(demo_pointer); rc=$?; [ "$rc" -eq 0 ] || { printf '%s\n' "$ref"; exit "$rc"; }   # die ran in the subshell
+legacy_verify() { # an older setup's Proxy (this skill's containers): the agent's own call through it, as before
+  local ref st len
+  passport refresh >/dev/null 2>&1 || die 2 cli_signed_out "passport refresh failed. The user runs passport login in their own terminal tab."
+  ref=$(pointer "GET $PASSPORT_DEMO_API_HOST/" demo)
+  [ -n "$ref" ] || die 1 no_pointer "The client certificate has no secret reference for GET $PASSPORT_DEMO_API_HOST/. See troubleshooting.md, 'Coming back to an older setup'."
+  via_proxy GET "https://$PASSPORT_DEMO_API_HOST/" "" "x-demo-api-key: {{vault:$ref}}"
+  [ -n "$CLI_REAUTH" ] && die 2 cli_signed_out "The Passport CLI's sign-in expired. The user runs passport login in their own terminal tab."
+  st=$(jq -r '.status // empty' "$API_BODY" 2>/dev/null); len=$(jq -r '.key_length // empty' "$API_BODY" 2>/dev/null)
+  [ "$st" = authenticated ] && [ "$len" = 19 ] || die 1 demo_failed "The call through the Proxy didn't pass (HTTP $API_STATUS${PROXY_ERR:+, proxy error $PROXY_ERR}). See troubleshooting.md."
+  mark_done verify
+  sset '.call.pointer = $v' "$ref"
+  sleep 2; sset '.call.seen = ($v | tonumber)' "$(audit_events "$ref" | wc -l | tr -d ' ')"
+  emit "{\"pass\":true,\"legacy\":true,\"pointer\":$(js "$ref"),\"after\":$(js "curl -s -H 'x-demo-api-key: {{vault:$ref}}' https://$PASSPORT_DEMO_API_HOST/"),\"shellenv\":$(js "$SHELLENV_CMD"),\"consoleUrl\":$(js "$(console_url)"),\"os\":$(js "$(uname -s)")}"
+}
+call_plan() { # the user's own call, after call verify: before (key in hand) and after (secret reference)
+  local ref
+  passport refresh >/dev/null 2>&1 || die 2 cli_signed_out "passport refresh failed. Is the CLI signed in? The user runs passport login in their own terminal tab."
+  ref=$(pointer "GET $PASSPORT_DEMO_API_HOST/" demo)
+  [ -n "$ref" ] || die 3 verify_first "Your client certificate has no secret reference for the demo API yet. Run: passport-onboard call verify"
   sset '.call.pointer = $v' "$ref"
   sset '.call.seen = ($v | tonumber)' "$(audit_events "$ref" | wc -l | tr -d ' ')"   # calls already in the audit log
   emit "{\"pointer\":$(js "$ref"),\"shellenv\":$(js "$SHELLENV_CMD"),\"before\":$(js "$BEFORE_CMD"),\"after\":$(js "curl -s -H 'x-demo-api-key: {{vault:$ref}}' https://$PASSPORT_DEMO_API_HOST/"),\"expected\":$(js '{"status":"authenticated","key":"sdfds**************","key_length":19}'),\"os\":$(js "$(uname -s)")}" \
@@ -573,46 +456,71 @@ call_check() { # did the user's call reach the Proxy with the secret reference, 
   seen=$(sget .call.seen); seen=${seen:-0}
   for i in 1 2 3 4 5; do n=$(audit_events "$ref" | wc -l | tr -d ' '); [ "$n" -gt "$seen" ] && break; sleep 1; done
   if [ "$n" -le "$seen" ]; then
-    emit "{\"seen\":false,\"pointer\":$(js "$ref")}" user "No call with your secret reference reached the Proxy. In that tab, run the shellenv line first, then the after command again. If it answered rejected with key {{vau…, the call went straight to the API: see troubleshooting.md, 'The user's call'." "passport-onboard call check"
+    emit "{\"seen\":false,\"pointer\":$(js "$ref")}" user "No call with your secret reference reached the Proxy. In that tab, run the shellenv line first, then the call again. If it answered rejected with key {{vau…, the call went straight to the API: see troubleshooting.md, 'The user's call'." "passport-onboard call check"
     exit 2
   fi
   ev=$(audit_events "$ref" | tail -1); st=$(printf '%s' "$ev" | jq -r '.originStatus // empty')
+  sset '.call.seen = ($v | tonumber)' "$n"
   if [ "$st" = 200 ]; then
-    mark_done cli
     emit "{\"pass\":true,\"pointer\":$(js "$ref"),\"console\":$(console_view "$ref")}"
   else
     die 1 call_failed "Your call reached the Proxy, but the demo API answered ${st:-nothing}. See troubleshooting.md, 'The user's call'."
   fi
 }
-call_verify() { # the agent's own call through the Proxy: tells a Proxy problem from a terminal problem
-  local ref key len st rc
-  ref=$(demo_pointer); rc=$?; [ "$rc" -eq 0 ] || { printf '%s\n' "$ref"; exit "$rc"; }
-  via_proxy GET "https://$PASSPORT_DEMO_API_HOST/" "" "x-demo-api-key: {{vault:$ref}}"
-  [ -n "$CLI_REAUTH" ] && die 2 cli_signed_out "The Passport CLI's sign-in expired. Run passport login in your own terminal tab."
-  st=$(jq -r '.status // empty' "$API_BODY" 2>/dev/null); key=$(jq -r '.key // empty' "$API_BODY" 2>/dev/null); len=$(jq -r '.key_length // empty' "$API_BODY" 2>/dev/null)
-  # This call lands in the audit log too: move the baseline, so call check still waits for the user's own.
-  sleep 2; sset '.call.seen = ($v | tonumber)' "$(audit_events "$ref" | wc -l | tr -d ' ')"
-  if [ "$st" = authenticated ] && [ "$len" = 19 ]; then
-    emit "{\"pass\":true,\"http\":$(js "$API_STATUS"),\"pointer\":$(js "$ref"),\"keyReceived\":$(js "$key"),\"keyLength\":$len}"
-  else
-    die 1 demo_failed "The call through the Proxy didn't pass (HTTP $API_STATUS, received ${key:-nothing}, length ${len:-?}${PROXY_ERR:+, proxy error $PROXY_ERR}). See troubleshooting.md."
-  fi
-}
 
-cmd_demo() {
-  STAGE=demo
-  need curl jq; state_init
+# ---------- the Passport API key, for the extras (own API, the Passport API for agents) ----------
+cmd_key() {
+  STAGE=key
   case ${1:-} in
-    plan) emit "{\"objects\":[
-      {\"type\":\"Namespace\",\"name\":\"$DEMO_NS\"},
-      {\"type\":\"Resource Group\",\"name\":\"$DEMO_RG\",\"host\":\"$PASSPORT_DEMO_API_HOST\"},
-      {\"type\":\"Vault Reference\",\"name\":\"demo\",\"vaultPath\":\"secret/demo-api-key\"},
-      {\"type\":\"Endpoint\",\"method\":\"GET\",\"host\":\"$PASSPORT_DEMO_API_HOST\",\"path\":\"/\",\"slot\":\"x-demo-api-key\"},
-      {\"type\":\"Access Request\",\"durationDays\":7}]}";;
-    apply) demo_apply;;
-    *) die 1 usage "passport-onboard demo plan | demo apply";;
+    check) key_check;;
+    *) die 1 usage "passport-onboard key check";;
   esac
 }
+key_check() { # the key in api-key.env: valid, an admin's, and for the team passport login signed in to
+  need curl jq; state_init
+  local key team role me
+  key=$(env_get "$ONB/api-key.env" PASSPORT_API_KEY)
+  [ -n "$key" ] || { emit "{\"saved\":false,\"saveKeyCmd\":$(js "$API_KEY_PASTE_CMD")}" user "Save a Passport API key first: run saveKeyCmd in your own terminal" "passport-onboard key check"; exit 2; }
+  case $key in
+    *[[:space:]]*|*'('*|*';'*) die 2 key_not_a_key "What was saved isn't an API key: it has spaces or shell characters, so the clipboard probably held something else, such as the save command. Copy the key again from $PASSPORT_APP_URL/me/api-keys, then run in your own terminal and paste it: $API_KEY_PASTE_CMD";;
+  esac
+  api GET /public/v1/me
+  case $API_STATUS in
+    200)
+      team=$(jq -r '.data.teamId // empty' "$API_BODY"); role=$(jq -r '.data.role // empty' "$API_BODY")
+      [ "$role" = admin ] || die 3 not_admin "This API key belongs to a team member, not an admin. Create the key as a team admin."
+      me=$(passport whoami --json 2>/dev/null | jq -r '.teamId // empty')
+      [ -z "$me" ] || [ "$me" = "$team" ] || die 2 team_mismatch "This API key is for another team than the one passport login signed in to. Create the key in that team, at $PASSPORT_APP_URL/me/api-keys, then save it again: $API_KEY_PASTE_CMD"
+      sset '.teamId = $v' "$team"
+      emit "{\"saved\":true,\"teamId\":$(js "$team"),\"admin\":true}";;
+    401|403) die 2 key_rejected "Passport Cloud rejected the API key in $ONB/api-key.env ($API_STATUS). Create a fresh key at $PASSPORT_APP_URL/me/api-keys, then run in your own terminal and paste it: $API_KEY_PASTE_CMD";;
+    *) die 1 api_error "GET /public/v1/me returned $API_STATUS. $(api_err)";;
+  esac
+}
+
+# ---------- an older setup: this skill's own containers, so passport proxy up can run ----------
+cmd_legacy() {
+  STAGE=legacy
+  case ${1:-} in
+    remove) legacy_remove;;
+    *) die 1 usage "passport-onboard legacy remove";;
+  esac
+}
+# Removes only containers with this skill's label (and its network). Keeps the Secret Vault's data
+# volume and ~/.passport/onboarding/, so nothing is lost; the Proxy Configuration is the user's to delete.
+legacy_remove() {
+  need docker
+  local c removed=''
+  for c in "$PROXY_C" "$VAULT_C"; do
+    docker inspect "$c" >/dev/null 2>&1 || continue
+    labelled "$c" "$LABEL_SKILL" || die 1 not_ours "$c wasn't made by this skill, so I leave it alone."
+    docker rm -f "$c" >/dev/null 2>&1 || die 1 docker_rm "docker rm -f $c failed"
+    removed="$removed${removed:+,}$(js "$c")"
+  done
+  docker network inspect "$P-net" >/dev/null 2>&1 && docker network rm "$P-net" >/dev/null 2>&1
+  emit "{\"removed\":[$removed],\"kept\":[$(js "$P-vault-data"),$(js "$ONB")]}" user "Delete the old Proxy Configuration in the app, then run passport proxy up in your own terminal" "passport-onboard login check"
+}
+
 # A Namespace, Resource Group, Vault Reference, Endpoint with one slot, and an approved Access Grant,
 # each reused by name when it exists and created otherwise; IDs go under .<prefix> in state. Sets OBJS
 # (one JSON row per object). Exits 2 when the Access Request waits on an admin.
@@ -656,14 +564,8 @@ ensure_api() { # prefix namespace group secret vaultKey method host path slot ac
   fi
   sset ".$p.grant = \$v" "$gr"; add "Access Grant" "$gr" $reused
 }
-demo_apply() {
-  ensure_api demo "$DEMO_NS" "$DEMO_RG" demo demo-api-key GET "$PASSPORT_DEMO_API_HOST" / x-demo-api-key resource_endpoint 7 "Passport onboarding demo"
-  mark_done demo
-  emit "{\"objects\":[$OBJS]}" user "Run passport login in your own terminal tab" "passport-onboard cli check"
-}
-
 # ---------- optional: move the setup key into the Secret Vault, then rotate it ----------
-vexec_in() { VAULT_TOKEN=$(cat "$ONB/vault/root-token" 2>/dev/null) docker exec -i -e VAULT_TOKEN "$VAULT_C" vault "$@"; }   # value=- reads stdin
+vexec_in() { VAULT_TOKEN=$(cat "$(proxy_home)/vault/root-token" 2>/dev/null) docker exec -i -e VAULT_TOKEN "$VAULT_C" vault "$@"; }   # value=- reads stdin
 vault_value() { vexec kv get -format=json ${2:+-version="$2"} "secret/$1" 2>/dev/null | jq -r '.data.data.value // empty'; }
 vault_version() { vexec kv get -format=json "secret/$1" 2>/dev/null | jq -r '.data.metadata.version // empty'; }
 user_api_call() { printf "passport request -H 'Authorization: Bearer {{vault:%s}}' -- %s/public/v1/namespaces" "$1" "$PASSPORT_API_URL"; }
@@ -688,7 +590,7 @@ cmd_handson() {
 handson_apply() { # the setup key into the Secret Vault, then the objects that let the Proxy send it
   need docker
   local key
-  vault_ok || die 3 vault_down "The Secret Vault (HashiCorp) isn't running. Run: passport-onboard vault up"
+  vault_ok || die 3 vault_down "$VAULT_DOWN_HINT"
   key=$(env_get "$ONB/api-key.env" PASSPORT_API_KEY)
   if [ -n "$key" ]; then
     printf '%s' "$key" | vexec_in kv put "secret/$HANDSON_PATH" value=- >/dev/null || die 1 vault_write "Couldn't store the key in the Secret Vault (HashiCorp)"
@@ -765,7 +667,7 @@ handson_rotate() { # plan: remember the current version, hand over the command �
   need docker passport
   local old ver cur ref cmd
   [ "$(sget .handson.verified)" = true ] || die 3 verify_first "Run: passport-onboard handson verify"
-  vault_ok || die 3 vault_down "The Secret Vault (HashiCorp) isn't running. Run: passport-onboard vault up"
+  vault_ok || die 3 vault_down "$VAULT_DOWN_HINT"
   cmd=$(store_cmd "$HANDSON_PATH" "$ROTATE_PROMPT")
   case ${1:-} in
     plan)
@@ -860,7 +762,7 @@ own_apply() {
   local name vp m h p hd s ref
   name=$(own_get name); [ -n "$name" ] || die 3 plan_first "Run: passport-onboard own plan …"
   vp=$(own_get vaultPath) m=$(own_get method) h=$(own_get host) p=$(own_get path) hd=$(own_get header) s=$(own_get scheme)
-  vault_ok || die 3 vault_down "The Secret Vault (HashiCorp) isn't running. Run: passport-onboard vault up"
+  vault_ok || die 3 vault_down "$VAULT_DOWN_HINT"
   vexec kv get -format=json "secret/$vp" 2>/dev/null | jq -e '(.data.data.value // "") | length > 0' >/dev/null \
     || { emit "{\"saved\":false,\"saveCmd\":$(js "$(own_store_cmd)")}" user "The key isn't in the Secret Vault (HashiCorp) yet. Run this in your own terminal tab: $(own_store_cmd)" "passport-onboard own apply"; exit 2; }
   ensure_api own "$name" "$name API" "$name-key" "$vp" "$m" "$h" "$p" "$hd" resource_endpoint 30 "Added with the passport-setup skill"
@@ -892,20 +794,18 @@ usage() {
 passport-onboard — agent-side helper for the passport-setup skill (the user never runs it)
   status [--line]      where setup stands; --line prints the progress line
   mark <stage>         record a stage the user finished ($STAGES)
-  doctor               machine check
-  vault up             start the Secret Vault (HashiCorp) (persistent, unlocks itself), seed the demo secret
+  doctor               machine check: OS, Docker, curl, jq, the Passport CLI, signed in or not
+  login check          after the user's passport login: signed in, managed or not, this machine's Proxy
+  call verify          run passport proxy test (the end-to-end check); prints the curl it suggests
+  call plan|check      the user's own call with a secret reference; check reads the Proxy's audit log
+  key check            the Passport API key the extras use: valid, an admin's, the signed-in team
   vault check <path>   does secret/<path> exist with a key named value (never prints it)
   vault store-cmd <path>  the command the user runs to store a secret there (no vault CLI needed)
-  proxy prepare        create the Proxy's keys and the two files the user's save commands fill in
-  key check            check the API key: team admin, team ID, existing Proxy Configuration
-  proxy start          start the Proxy from proxy.env and wait until it registers
-  demo plan|apply      the sample API's objects, made with the setup key
-  cli check            is the Passport CLI signed in, and its daemon running
-  call plan|check|verify  the user's before/after calls; check reads the Proxy's audit log
   handson plan|apply|check|verify|rotate plan|rotate check|finish
-                       optional: the setup key into the Secret Vault, then rotated in it
+                       optional: the Passport API key into the Secret Vault, so agents call the API through Passport
   own plan --name N --host H --method M --path P --header H [--scheme S] | own apply | own check
                        optional: one of the user's own APIs, its key straight into the Secret Vault
+  legacy remove        an older setup: remove this skill's own Proxy and Secret Vault containers (keeps data)
 EOF
 }
 
@@ -913,14 +813,13 @@ case ${1:-} in
   status) shift; cmd_status "$@";;
   mark) shift; cmd_mark "$@";;
   doctor) cmd_doctor;;
-  vault) shift; cmd_vault "$@";;
-  proxy) shift; cmd_proxy "$@";;
-  key) shift; cmd_key "$@";;
-  cli) shift; cmd_cli "$@";;
+  login) shift; cmd_login "$@";;
   call) shift; cmd_call "$@";;
-  demo) shift; cmd_demo "$@";;
+  key) shift; cmd_key "$@";;
+  vault) shift; cmd_vault "$@";;
   handson) shift; cmd_handson "$@";;
   own) shift; cmd_own "$@";;
+  legacy) shift; cmd_legacy "$@";;
   -h|--help|help|'') usage;;
   *) usage >&2; exit 1;;
 esac
