@@ -37,7 +37,8 @@ latest). 0.4.0 replaces the old step-by-step guides and drops the AWS path. 0.5.
 your own curl call made with a secret reference, needs Passport CLI 0.9.6, and makes securing your Passport
 API key an optional step (passport-public-api needs it). 0.5.1 renames two terms: a *Vault Reference*
 says where a secret lives (the API's `secret-references`), and a *secret reference* is the `{{vault:…}}` value
-in your call. A Proxy it starts names its CA `passport-proxy-<Proxy ID>`.
+in your call. A Proxy it starts names its CA `passport-proxy-<Proxy ID>`. 0.6.0 teaches passport-public-api
+to create and manage agents and service principals with a Passport API key.
 
 **Coming from 0.3.x:**
 - Set up on AWS? 0.4.0 can't remove it. Use the old guide's
@@ -95,7 +96,7 @@ skills/                   two skills, each self-contained (installs copy a skill
     templates/            proxy.env, api-key.env, Secret Vault (HashiCorp) config and start script
   passport-public-api/
     SKILL.md              the whole skill
-    references/           the shared copies
+    references/           principals.md (agents and service principals) + the shared copies
 tools/                    sync-shared.sh
 AGENTS.md                 entry point in a clone + rules for editing this repo
                           (CLAUDE.md, GEMINI.md, .cursor/, .github/ are one-line shims)
