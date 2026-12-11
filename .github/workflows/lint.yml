@@ -72,11 +72,11 @@ jobs:
             test -f "$f" || { echo "missing: $f"; exit 1; }
           done
           test -x "$SKILL/scripts/passport-onboard" || { echo "passport-onboard must be executable"; exit 1; }
-      - name: Paths mentioned in markdown exist (relative to the skill folder)
+      - name: Paths mentioned in markdown exist (relative to a skill folder)
         run: |
           missing=0
           for f in $(grep -rhoE '(references|scripts|templates)/[A-Za-z0-9_./-]+\.(md|sh|env|hcl|tmpl)' --include='*.md' . | sort -u); do
-            [ -e "$SKILL/$f" ] || { echo "missing: $f"; missing=1; }
+            ls skills/*/"$f" >/dev/null 2>&1 || { echo "missing: $f"; missing=1; }
           done
           exit $missing
       - name: Skills are self-contained (no symlinks)

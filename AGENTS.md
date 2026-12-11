@@ -42,7 +42,7 @@ it points back to `passport-setup`.
   editor). `scripts/passport-onboard` is the agent's; never hand it to the user.
 - **Point at a file and a heading or step**, and update every reference to it when you rename. Paths inside a
   skill are relative to its folder. CI checks that every `references/`, `scripts/` and `templates/` path
-  mentioned in a `.md` file exists in `skills/passport-setup/`.
+  mentioned in a `.md` file exists in a skill folder.
 - **Shell must run in bash 3.2** (macOS `/bin/bash`): no associative arrays, `mapfile` or `${x,,}`.
   Command blocks for agents must work in both bash and zsh. zsh skips `EXIT` traps when `set -e` fires
   inside a function, so don't rely on a trap for clean-up; end steps with `|| die …` instead.
