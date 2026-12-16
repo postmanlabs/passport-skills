@@ -21,10 +21,10 @@ they live only in this table.
 | Namespace | A group of related APIs and their access rules. | Namespace | `namespaces` |
 | Resource Group | One API and its Endpoints, named for the API (`Passport demo API`). Access is requested on it; it makes an Endpoint visible in the app. | Resource group | `resource-groups` |
 | Endpoint | The resource: a method, host and path Passport protects, with slots that map a header or query parameter to a Vault Reference. | Endpoint; a slot is "Sent in" | `endpoints`; slot = `secrets[].label` |
-| Access Request | A request for access to Endpoints. A team admin's request for themselves is approved automatically. | Approvals | `access-requests` |
+| Access Request | A request for access to Endpoints. It waits for a person to approve it, a team admin's own request included. | Approvals | `access-requests` |
 | Access Grant | Time-limited permission (7, 30 or 90 days) to call Endpoints. | My access | `access-grants` |
 | Client certificate | Issued to you by `passport login`; tells the Proxy who you are, which Endpoints you may call, and your secret reference for each of their slots. | — | — |
-| Agent | A non-human identity owned by one person (an attached principal). Holds at most its owner's access, runs on a host where no person is signed in to Passport, and enrolls there once with a one-time enrollment token. | — | `principals`, `kind: attached` |
+| Agent | A non-human identity owned by one person (an attached principal). Holds at most its owner's access (with the owner's own secret where the owner has personal access), runs where no person is signed in to Passport (another machine, or its own `PASSPORT_DIR`), enrolls there once with a one-time enrollment token, and may have a lifespan. | — | `principals`, `kind: attached` |
 | Service principal | A workload identity that belongs to the team (a detached principal), managed by admins. Signs in with its platform's OIDC token through a federation binding; no key on disk. | — | `principals`, `kind: detached` |
 | Workload identity provider | A platform whose OIDC tokens Passport accepts for service principals (a Kubernetes cluster, GitHub Actions, GitLab, Google Cloud). Its issuer must be reachable from the public internet. | — | `workload-identity-providers` |
 | Team | The people and catalog that share one team ID. | Team | `teamId` |
@@ -86,7 +86,7 @@ The Proxy checks every link before it swaps the secret reference for the real va
 - **Never read `~/.passport/passportrc`.** It holds
   live CLI tokens.
 - **Never approve your own Access Request.** Approval is the user's decision;
-  an admin's request for themselves is approved by the service.
+  every request, an admin's own included, waits for a person to decide it.
 
 ## The Proxy's keys
 
