@@ -134,14 +134,12 @@ team has no encryption config: an owner action, not retryable; stop and report.
 
 ## Approvals
 
-Nothing is approved automatically, an admin's own request included; read the
-returned status. **Holding an admin key doesn't make a decision
-yours.** Call `…/approve` or `…/reject` only when the user explicitly tells you
-to decide that specific request. An agent's request is decided only by its
-owner (any other key gets `403 approver-mismatch:`); a member key decides only
-its own agents'.
-Never approve a request you filed, or one you think the task needs: that would
-be an agent granting itself a credential.
+Nothing is approved automatically, an admin's own request included. **Holding
+an admin key doesn't make a decision yours.** Call `…/approve` or `…/reject`
+only when the user explicitly tells you to decide that request. Only its owner
+decides an agent's request (others get `403 approver-mismatch:`). Never approve
+a request you filed, or one the task needs: that is an agent granting itself a
+credential.
 
 ## Make the call through the Proxy
 
