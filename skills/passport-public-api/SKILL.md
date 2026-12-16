@@ -112,8 +112,8 @@ References). If the user's vault isn't ready, create the Endpoints first and
 
 **Done when** `GET /public/v1/endpoints/{endpointId}/secret-bindings` lists
 every intended label with a non-null `secretReferenceId`. To call the API,
-request access as in Track B, step 2 (an admin's own request waits for a person
-to approve it too), run `passport refresh`, then read the secret references.
+request access as in Track B, step 2 (an admin's own request isn't approved
+automatically either), run `passport refresh`, then read the secret references.
 
 **Failures:** `409` on a Reference create = the name exists in that Namespace
 (reuse it). `409` on a delete = still bound; unbind first. `422`/`503` = the
@@ -134,10 +134,12 @@ team has no encryption config: an owner action, not retryable; stop and report.
 
 ## Approvals
 
-Every request stays pending until a person decides it, an admin's own
-included; read the returned status. **Holding an admin key doesn't make a decision
+Nothing is approved automatically, an admin's own request included; read the
+returned status. **Holding an admin key doesn't make a decision
 yours.** Call `…/approve` or `…/reject` only when the user explicitly tells you
-to decide that specific request; a member key decides only its own agents'.
+to decide that specific request. An agent's request is decided only by its
+owner (any other key gets `403 approver-mismatch:`); a member key decides only
+its own agents'.
 Never approve a request you filed, or one you think the task needs: that would
 be an agent granting itself a credential.
 

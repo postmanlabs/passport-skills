@@ -28,7 +28,7 @@ agent or a service principal, you can't manage principals; say so.
 | `GET`, `DELETE`, `/suspend`, `/resume`, `/access`, `/credentials` | Its own agents | Any principal |
 | `PATCH`, `POST /access-grants`, `POST /enrollment-tokens` on an agent | Its owner's key only | Its owner's key only; anyone else's gets `403`, message `principal-owner-only:` |
 | `PATCH` (name, description, `role`) and grants on a service principal | `403` | Yes |
-| `GET access-requests?view=review`, then `…/approve` or `…/reject` | Its own agents' requests | Every request |
+| `GET access-requests?view=review`, then `…/approve` or `…/reject` | Its own agents' requests | People's and service principals' requests, and its own agents'; another person's agent only its owner decides (`403`, `approver-mismatch:`) |
 
 - An agent's access, at create (`initialAccess`) or later, must be within its
   owner's: `422`, message `creator-access-required:`, with one `details` entry
@@ -40,8 +40,10 @@ agent or a service principal, you can't manage principals; say so.
   personal access there. An Endpoint with keys of both kinds needs both entries.
 - `403` with `principal-admin-only:` = the call needs an admin key; with
   `principal-owner-only:` = only the agent's owner may do it. Report it; don't retry.
-- A `404` on every principal route = principals (or service principals) are
-  off for this team.
+- A `404` on every principal route = principals are off for this team. With
+  only service principals off, `GET principals?kind=detached` returns an empty
+  list and creating one or a provider is refused, so an empty list may mean
+  the feature is off, not that the team has none.
 - **Creating an agent and `POST …/enrollment-tokens` take no `Idempotency-Key`.**
   The response is the only copy of the one-time token; it is never stored for a
   replay. Don't resend a create whose response you lost: list, delete the
