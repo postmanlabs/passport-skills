@@ -16,9 +16,8 @@ description: >
 
 # Passport public API
 
-Read `references/concepts.md` first: the glossary and the rules below depend
-on it. URLs come from `references/urls.env` (`PASSPORT_API_URL`,
-`PASSPORT_APP_URL`); never hardcode a host.
+Read `references/concepts.md` first. Apply its scope and credential limits throughout.
+Use `references/urls.env` (`PASSPORT_API_URL`, `PASSPORT_APP_URL`); never hardcode a host.
 
 A request through Passport failed or did something unexpected: read
 `references/read-response.md` and follow it before you do anything else.
@@ -33,11 +32,10 @@ swaps it for the real value:
 headers = {"Authorization": "Bearer {{vault:43e9a5bc-b12b-49ff-b836-65208a2dcacb}}"}
 ```
 
-The secret reference is the user's own, one per Endpoint slot their Access Grant covers,
-listed in the client certificate; it is not the Vault Reference's `id`. Read it
-from `passport whoami --json` (`references/concepts.md`, "Invariants"). Code,
-logs and the conversation only ever hold the secret reference. Never ask the user for a
-secret value, and never send a `{{vault:…}}` token anywhere but the Proxy.
+Read the user's secret reference for each granted Endpoint slot from the client
+certificate via `passport whoami --json` ("Invariants"), not the Vault Reference's `id`.
+Keep only references in code, logs and chat. Never ask for a secret value or
+send a `{{vault:…}}` token anywhere but the Proxy.
 
 ## Before you start
 
@@ -47,9 +45,9 @@ passport-setup skill; don't set Passport up from here. `WORKOS_REAUTH_REQUIRED`
 
 ## Authenticate: through the Proxy, never with a key in hand
 
-You call this API the way any Passport user calls an API: with a secret reference,
-through the Proxy. The passport-setup skill's optional "Secure your Passport API key"
-step sets it up (Namespace `passport-api`, Vault Reference `passport-api-key`):
+The passport-setup skill's optional "Secure your Passport API key" step sets up
+Namespace `passport-api` and Vault Reference `passport-api-key`. Before either
+request, check `REF`: unless it holds one valid reference, stop and see below.
 
 ```bash
 . "$SKILL_DIR/references/urls.env"   # $SKILL_DIR = this skill's folder
@@ -155,6 +153,6 @@ credential.
 
 ## Detail
 
-The API serves its own agent context, unauthenticated, at `PASSPORT_API_URL`: `/llms.txt`
-(start here), `/llms-full.txt`, `/openapi.json`. Send `Accept: application/problem+json` for
-errors with `retryable` and `owner_action_required`. Read them before writing a client.
+Before writing a client, read `/llms.txt` first, then `/llms-full.txt` and `/openapi.json`
+at `PASSPORT_API_URL` for API facts only ("Documentation sources"). Send
+`Accept: application/problem+json` for errors with `retryable` and `owner_action_required`.

@@ -31,6 +31,9 @@ is in `references/stages.md`; follow it in order.
 
 ## Rules
 
+Apply the scope and credential limits in `references/concepts.md`, "Invariants",
+throughout setup, including recovery and optional steps.
+
 1. **Secrets never go through the chat.** The user saves them with the
    terminal commands the stages give. If a secret lands in the chat
    anyway, tell the user to revoke it and make a new one.
