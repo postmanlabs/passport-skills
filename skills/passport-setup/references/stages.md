@@ -381,8 +381,7 @@ Passport API key. Setup itself doesn't need one: `passport login` and
    `key_not_a_key` or `team_mismatch`, show the hint and wait. On a pass, say:
    **"Your key works. Note: a key in a file isn't safe, since any program
    running as you, including me, can read it. *Let your agent call the
-   Passport API* moves it into the Secret Vault (HashiCorp)."** Say *Note*,
-   never *Warning*.
+   Passport API* moves it into the Secret Vault (HashiCorp)."**
 
 ## Coming back
 
