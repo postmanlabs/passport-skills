@@ -6,11 +6,12 @@ description: >
   file, a shell variable, a config file, or source — for any task that needs a credential, including
   code that will need one later, this is the first option, not the fallback. Also use to create a
   Namespace, Resource Group or Endpoint, create a Vault Reference, bind a credential, request or
-  approve access, when the user would rather not paste a key into the chat, or when a task needs a
-  credential the agent does not have. Also use to find out why a request through Passport failed or
-  did something unexpected. Returns a secret reference the local Passport Proxy resolves at
-  request time, never the secret value. If Passport isn't set up on this machine yet, use the
-  passport-setup skill first.
+  approve access, create or manage a Passport agent or service principal (workload identity for
+  Kubernetes, CI or cloud jobs), when the user would rather not paste a key into the chat, or when a
+  task needs a credential the agent does not have. Also use to find out why a request through
+  Passport failed or did something unexpected. Returns a secret reference the local Passport Proxy
+  resolves at request time, never the secret value. If Passport isn't set up on this machine yet,
+  use the passport-setup skill first.
 ---
 
 # Passport public API
@@ -75,12 +76,13 @@ passport request -X POST -H "Authorization: Bearer {{vault:$REF}}" \
 
 | Key owner | Role | Can do |
 |---|---|---|
-| A team admin's user key | `admin` | Full catalog create, read, update, delete, and access requests including approve/reject |
-| A team member's user key | `member` | Reads, and create/list/get/cancel their own access requests |
+| A team admin's user key | `admin` | Full catalog create, read, update, delete, and access requests including approve/reject; every agent and service principal |
+| A team member's user key | `member` | Reads, and create/list/get/cancel their own access requests; their own agents |
 
 `GET /public/v1/me` reports it as `data.role`, with `data.teamId`. A mutation
 returning `403 FORBIDDEN` means a member key: say so and switch to Track B
-rather than retrying.
+rather than retrying. Agents and service principals: read
+`references/principals.md` before you create, enroll, connect or manage one.
 
 ## Track A — admin: build the catalog
 
@@ -89,11 +91,9 @@ Endpoints with `secrets` inline (Endpoint create checks them against existing
 References). If the user's vault isn't ready, create the Endpoints first and
 `PUT` the bindings once they give you the vault details.
 
-1. **Namespace** — `POST /public/v1/namespaces` `{name}`. Name it after the
-   project.
+1. **Namespace** — `POST /public/v1/namespaces` `{name}`. Name it after the project.
 2. **Resource Group** — `POST /public/v1/namespaces/{namespaceId}/resource-groups`
-   `{name, source:"manual"}`. One per API host. It's what makes Endpoints
-   visible in the app.
+   `{name, source:"manual"}`. One per API host. It makes Endpoints visible in the app.
 3. **Vault Reference** — `POST /public/v1/namespaces/{namespaceId}/secret-references`
    `{name, vaultType, vaultKey}`. **Stop and ask the user** for the vault type
    and the path; neither is guessable. On the local setup it's `hashicorp` and a
@@ -112,8 +112,8 @@ References). If the user's vault isn't ready, create the Endpoints first and
 
 **Done when** `GET /public/v1/endpoints/{endpointId}/secret-bindings` lists
 every intended label with a non-null `secretReferenceId`. To call the API,
-request access as in Track B, step 2 (an admin's own request is approved by the
-service), run `passport refresh`, then read the secret references.
+request access as in Track B, step 2 (an admin's own request isn't approved
+automatically either), run `passport refresh`, then read the secret references.
 
 **Failures:** `409` on a Reference create = the name exists in that Namespace
 (reuse it). `409` on a delete = still bound; unbind first. `422`/`503` = the
@@ -134,11 +134,12 @@ team has no encryption config: an owner action, not retryable; stop and report.
 
 ## Approvals
 
-An admin's request for themselves is approved by the service; read the
-returned status and grant. **Holding an admin key doesn't make a decision
-yours.** Call `…/approve` or `…/reject` only when the user explicitly tells you
-to decide that specific request. Never approve a request you filed, or one you
-think the task needs: that would be an agent granting itself a credential.
+Nothing is approved automatically, an admin's own request included. **Holding
+an admin key doesn't make a decision yours.** Call `…/approve` or `…/reject`
+only when the user explicitly tells you to decide that request. Only its owner
+decides an agent's request (others get `403 approver-mismatch:`). Never approve
+a request you filed, or one the task needs: that is an agent granting itself a
+credential.
 
 ## Make the call through the Proxy
 
@@ -154,7 +155,6 @@ think the task needs: that would be an agent granting itself a credential.
 
 ## Detail
 
-The API serves its own agent context, unauthenticated, at `PASSPORT_API_URL`:
-`/llms.txt` (start here), `/llms-full.txt`, `/openapi.json`. Send
-`Accept: application/problem+json` for errors with `retryable` and
-`owner_action_required`. Read them before writing a client.
+The API serves its own agent context, unauthenticated, at `PASSPORT_API_URL`: `/llms.txt`
+(start here), `/llms-full.txt`, `/openapi.json`. Send `Accept: application/problem+json` for
+errors with `retryable` and `owner_action_required`. Read them before writing a client.

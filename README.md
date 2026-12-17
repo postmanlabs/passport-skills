@@ -57,6 +57,10 @@ paste; a key is asked for only by the optional extras. A setup from 0.5 keeps wo
 move it to the CLI's Proxy.
 0.6.1 sends you to the app's setup page for a short tour of what was created, once setup is done
 and in *How Passport works*.
+0.7.0 teaches passport-public-api to create and manage agents and service principals with a
+Passport API key: agent lifespans, agents using their owner's own secret, who may resume a
+suspension, a separate `PASSPORT_DIR` for an agent on a person's machine, and every Access Request
+waiting for a person, an admin's own included.
 
 **Coming from 0.3.x:**
 - Set up on AWS? 0.4.0 can't remove it. Use the old guide's
@@ -117,7 +121,7 @@ skills/                   two skills, each self-contained (installs copy a skill
     scripts/              passport-onboard, the agent's helper (the user never runs it)
   passport-public-api/
     SKILL.md              the whole skill
-    references/           the shared copies
+    references/           principals.md (agents and service principals) + the shared copies
 tools/                    sync-shared.sh
 AGENTS.md                 entry point in a clone + rules for editing this repo
                           (CLAUDE.md, GEMINI.md, .cursor/, .github/ are one-line shims)
